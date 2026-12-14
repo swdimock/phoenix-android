@@ -12,8 +12,8 @@ android {
         applicationId = "com.phoenix.launcher"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.2.3"
 
         // Self-update source: -Pphoenix.update.owner=<owner> -Pphoenix.update.repo=<repo>. Empty disables updates.
         val updateOwner = providers.gradleProperty("phoenix.update.owner").getOrElse("")

@@ -25,6 +25,7 @@ import com.phoenix.launcher.settings.LauncherSettings
 import com.phoenix.launcher.settings.SettingsRepository
 import com.phoenix.launcher.update.GithubReleasesUpdater
 import com.phoenix.launcher.update.SelfUpdater
+import com.phoenix.launcher.update.UpdateAsset
 import com.phoenix.launcher.vehicle.CaptureRecorder
 import com.phoenix.launcher.vehicle.UnavailableToolkit
 import com.phoenix.launcher.vehicle.VehicleDiagnostics
@@ -71,6 +72,13 @@ class PhoenixLauncherApp : Application() {
         private set
     lateinit var updater: SelfUpdater
         private set
+    lateinit var hvacBarUpdater: SelfUpdater
+        private set
+
+    fun installedHvacBarVersion(): String? = runCatching {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(HvacBarStarter.PACKAGE, 0).versionName
+    }.getOrNull()
 
     override fun onCreate() {
         super.onCreate()
@@ -84,7 +92,14 @@ class PhoenixLauncherApp : Application() {
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, LauncherSettings.platformDefaults())
         recorder = CaptureRecorder(appScope, toolkit, { getExternalFilesDir("captures") }, { settings.value.vehicleProfile }, ::logW)
         diagnostics = VehicleDiagnostics(appScope, toolkit, ::logW)
-        updater = GithubReleasesUpdater(this, BuildConfig.UPDATE_OWNER, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME)
+        updater = GithubReleasesUpdater(this, BuildConfig.UPDATE_OWNER, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME, UpdateAsset.LAUNCHER)
+        hvacBarUpdater = GithubReleasesUpdater(
+            this,
+            BuildConfig.UPDATE_OWNER,
+            BuildConfig.UPDATE_REPO,
+            currentVersionProvider = { installedHvacBarVersion() ?: "0.0.0" },
+            target = UpdateAsset.HVAC_BAR,
+        )
         audioPath = AudioPathStateMachine(
             scope = appScope,
             config = {

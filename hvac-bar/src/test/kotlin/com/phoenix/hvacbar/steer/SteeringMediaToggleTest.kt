@@ -2,6 +2,7 @@ package com.phoenix.hvacbar.steer
 
 import com.google.common.truth.Truth.assertThat
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.AA_PACKAGE
+import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.LAUNCHER_PACKAGE
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.RADIO_PACKAGE
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.SOURCE_PACKAGE
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.decideMediaTarget
@@ -17,7 +18,6 @@ class SteeringMediaToggleTest {
         val target = decideMediaTarget(
             foreground = AA_PACKAGE,
             lastObservedForeground = AA_PACKAGE,
-            aaSessionActive = true,
             toggleInFlight = false,
             currentTarget = null,
             sourceName = "SYNC",
@@ -27,31 +27,66 @@ class SteeringMediaToggleTest {
     }
 
     @Test
-    fun `MEDIA with ActRadio racing ahead of AA still toggles to FM`() {
-        val target = decideMediaTarget(
-            foreground = RADIO_PACKAGE,
-            lastObservedForeground = AA_PACKAGE,
-            aaSessionActive = true,
-            toggleInFlight = false,
-            currentTarget = MediaTarget.AA,
-            sourceName = "SYNC",
-            displayText = "AUX",
-        )
-        assertThat(target).isEqualTo(MediaTarget.FM)
+    fun `MEDIA with ActRadio or PAFordCarSyncActi racing ahead of AA still toggles to FM`() {
+        assertThat(
+            decideMediaTarget(
+                foreground = RADIO_PACKAGE,
+                lastObservedForeground = AA_PACKAGE,
+                toggleInFlight = false,
+                currentTarget = MediaTarget.AA,
+                sourceName = "SYNC",
+                displayText = "AUX",
+            ),
+        ).isEqualTo(MediaTarget.FM)
+
+        assertThat(
+            decideMediaTarget(
+                foreground = SOURCE_PACKAGE,
+                lastObservedForeground = AA_PACKAGE,
+                toggleInFlight = false,
+                currentTarget = null,
+                sourceName = "AM",
+                displayText = "920",
+            ),
+        ).isEqualTo(MediaTarget.FM)
     }
 
     @Test
-    fun `MEDIA on source screen toggles back to AA when session active`() {
+    fun `MEDIA on source screen always toggles to AA even if opened from launcher`() {
         val target = decideMediaTarget(
             foreground = SOURCE_PACKAGE,
             lastObservedForeground = SOURCE_PACKAGE,
-            aaSessionActive = true,
             toggleInFlight = false,
-            currentTarget = MediaTarget.FM,
+            currentTarget = null,
             sourceName = "FM1",
             displayText = "96.3",
         )
         assertThat(target).isEqualTo(MediaTarget.AA)
+    }
+
+    @Test
+    fun `MEDIA on Phoenix Launcher toggles between AA and FM based on current source`() {
+        assertThat(
+            decideMediaTarget(
+                foreground = LAUNCHER_PACKAGE,
+                lastObservedForeground = LAUNCHER_PACKAGE,
+                toggleInFlight = false,
+                currentTarget = null,
+                sourceName = "SYNC",
+                displayText = "AUX",
+            ),
+        ).isEqualTo(MediaTarget.FM)
+
+        assertThat(
+            decideMediaTarget(
+                foreground = LAUNCHER_PACKAGE,
+                lastObservedForeground = LAUNCHER_PACKAGE,
+                toggleInFlight = false,
+                currentTarget = null,
+                sourceName = "FM1",
+                displayText = "96.3",
+            ),
+        ).isEqualTo(MediaTarget.AA)
     }
 
     @Test
@@ -60,7 +95,6 @@ class SteeringMediaToggleTest {
             decideMediaTarget(
                 foreground = SOURCE_PACKAGE,
                 lastObservedForeground = AA_PACKAGE,
-                aaSessionActive = true,
                 toggleInFlight = true,
                 currentTarget = MediaTarget.FM,
                 sourceName = "AM",
@@ -72,7 +106,6 @@ class SteeringMediaToggleTest {
             decideMediaTarget(
                 foreground = AA_PACKAGE,
                 lastObservedForeground = SOURCE_PACKAGE,
-                aaSessionActive = true,
                 toggleInFlight = true,
                 currentTarget = MediaTarget.AA,
                 sourceName = "SYNC",
@@ -82,17 +115,17 @@ class SteeringMediaToggleTest {
     }
 
     @Test
-    fun `MEDIA on source screen does nothing when no AA session is active`() {
-        val target = decideMediaTarget(
-            foreground = SOURCE_PACKAGE,
-            lastObservedForeground = SOURCE_PACKAGE,
-            aaSessionActive = false,
-            toggleInFlight = false,
-            currentTarget = null,
-            sourceName = "FM1",
-            displayText = "96.3",
-        )
-        assertThat(target).isNull()
+    fun `MEDIA in Phone or Settings does not hijack foreground app`() {
+        assertThat(
+            decideMediaTarget(
+                foreground = "com.syu.bt",
+                lastObservedForeground = "com.syu.bt",
+                toggleInFlight = false,
+                currentTarget = null,
+                sourceName = "FM1",
+                displayText = "96.3",
+            ),
+        ).isNull()
     }
 
     @Test

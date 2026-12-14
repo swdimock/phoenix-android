@@ -37,7 +37,6 @@ class SteeringMediaRouter(
     private var lastObservedForeground: String? = null
     private var displayText: String = ""
     private var sourceName: String = ""
-    private var aaSessionActive = false
     private var currentTarget: MediaTarget? = null
 
     fun start() {
@@ -87,7 +86,6 @@ class SteeringMediaRouter(
                         val target = decideMediaTarget(
                             foreground = foreground,
                             lastObservedForeground = lastObservedForeground,
-                            aaSessionActive = aaSessionActive || foreground == AA_PACKAGE,
                             toggleInFlight = toggleJob?.isActive == true,
                             currentTarget = currentTarget,
                             sourceName = sourceName,
@@ -96,7 +94,7 @@ class SteeringMediaRouter(
                         Log.i(
                             TAG,
                             "MEDIA press -> $target; source=$sourceName display=$displayText " +
-                                "foreground=$foreground prev=$lastObservedForeground session=$aaSessionActive",
+                                "foreground=$foreground prev=$lastObservedForeground",
                         )
                         onForeground(foreground)
                         when (target) {
@@ -128,12 +126,6 @@ class SteeringMediaRouter(
         if (foreground != null && foreground != context.packageName) {
             lastObservedForeground = foreground
         }
-        when (foreground) {
-            AA_PACKAGE -> aaSessionActive = true
-            in MEDIA_SCREENS -> Unit
-            null, context.packageName -> Unit
-            else -> if (toggleJob?.isActive != true) aaSessionActive = false
-        }
     }
 
     /**
@@ -142,7 +134,6 @@ class SteeringMediaRouter(
      */
     private fun switchToFmRadio() {
         toggleJob?.cancel()
-        aaSessionActive = true
         currentTarget = MediaTarget.FM
         toggleJob = scope.launch {
             delay(FM_SETTLE_MS)
@@ -170,7 +161,6 @@ class SteeringMediaRouter(
      */
     private fun switchToAndroidAuto() {
         toggleJob?.cancel()
-        aaSessionActive = true
         currentTarget = MediaTarget.AA
         launchAndroidAuto()
         toggleJob = scope.launch {
@@ -287,6 +277,7 @@ class SteeringMediaRouter(
     companion object {
         private const val TAG = "HvacBarSteer"
         internal const val AA_PACKAGE = "com.andrerinas.headunitrevived"
+        internal const val LAUNCHER_PACKAGE = "com.phoenix.launcher"
         internal const val RADIO_PACKAGE = "com.syu.radio"
         internal const val SOURCE_PACKAGE = "com.syu.canbus"
         private const val PROJECTION_ACTIVITY = "com.andrerinas.openheadunit.aap.AapProjectionActivity"
@@ -329,7 +320,6 @@ class SteeringMediaRouter(
         internal fun decideMediaTarget(
             foreground: String?,
             lastObservedForeground: String?,
-            aaSessionActive: Boolean,
             toggleInFlight: Boolean,
             currentTarget: MediaTarget?,
             sourceName: String,
@@ -340,12 +330,17 @@ class SteeringMediaRouter(
             }
             if (foreground == AA_PACKAGE) return MediaTarget.FM
             if (foreground in MEDIA_SCREENS) {
-                // `com.syu.ms` starts `ActRadio` milliseconds ahead of the CANBUS key frame.
-                // If the user was just on AA (or SYNC/AUX), treat this press as AA -> FM.
-                val cameFromAa = foreground == RADIO_PACKAGE &&
-                    (lastObservedForeground == AA_PACKAGE || isSyncSource(sourceName) || isAuxDisplay(displayText))
-                if (cameFromAa) return MediaTarget.FM
-                return if (aaSessionActive) MediaTarget.AA else null
+                // `com.syu.ms` can start `ActRadio` or `PAFordCarSyncActi` milliseconds ahead of
+                // the CANBUS key frame. If the user was just on AA, treat this press as AA -> FM.
+                if (lastObservedForeground == AA_PACKAGE) return MediaTarget.FM
+                return MediaTarget.AA
+            }
+            if (foreground == LAUNCHER_PACKAGE) {
+                return if (isSyncSource(sourceName) || isAuxDisplay(displayText)) {
+                    MediaTarget.FM
+                } else {
+                    MediaTarget.AA
+                }
             }
             return null
         }

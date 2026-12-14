@@ -48,6 +48,8 @@ fun SettingsScreen(
     settings: LauncherSettings,
     actions: SettingsActions,
     updater: SelfUpdater,
+    hvacBarUpdater: SelfUpdater,
+    hvacBarVersion: String?,
     diagnostics: @Composable () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -82,12 +84,14 @@ fun SettingsScreen(
         item {
             Section("System") {
                 BigButton("Open Android Settings", actions::openAndroidSettings, Modifier.fillMaxWidth())
-                UpdateButton(updater)
+                UpdateButton("Check for Launcher updates", updater)
+                UpdateButton("Check for HVAC Bar updates", hvacBarUpdater)
             }
         }
         item {
             Section("About") {
                 Hint("Phoenix Launcher ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
+                Hint("Phoenix HVAC Bar ${hvacBarVersion ?: "not installed"}")
                 Hint("${BuildConfig.APPLICATION_ID} - profile: ${settings.vehicleProfile.displayName}")
             }
         }
@@ -139,12 +143,12 @@ private fun AaTransportSection(settings: LauncherSettings, actions: SettingsActi
 }
 
 @Composable
-private fun UpdateButton(updater: SelfUpdater) {
+private fun UpdateButton(label: String, updater: SelfUpdater) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     BigButton(
-        text = if (updater.isEnabled) "Check for updates" else "Updates disabled (no repository configured)",
+        text = if (updater.isEnabled) label else "Updates disabled (no repository configured)",
         enabled = updater.isEnabled && !busy,
         modifier = Modifier.fillMaxWidth(),
         onClick = {

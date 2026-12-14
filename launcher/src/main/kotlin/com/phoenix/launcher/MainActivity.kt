@@ -208,7 +208,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SettingsPane() {
         val settings by app.settings.collectAsState()
-        SettingsScreen(settings, settingsActions, app.updater) {
+        val tick = resumeTick.intValue
+        val hvacBarVersion = remember(tick) { app.installedHvacBarVersion() }
+        SettingsScreen(settings, settingsActions, app.updater, app.hvacBarUpdater, hvacBarVersion) {
             val ui = DiagnosticsUi(
                 connection = app.toolkit.connectionState.collectAsState().value,
                 audioPath = app.audioPath.state.collectAsState().value,

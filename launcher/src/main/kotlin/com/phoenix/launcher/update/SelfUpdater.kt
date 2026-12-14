@@ -1,6 +1,6 @@
 package com.phoenix.launcher.update
 
-/** Checks for, downloads and hands a newer launcher APK to the system installer. */
+/** Checks for, downloads and hands a newer APK to the system installer. */
 interface SelfUpdater {
     /** False when no update source is configured. */
     val isEnabled: Boolean
@@ -11,12 +11,33 @@ interface SelfUpdater {
     suspend fun downloadAndInstall(update: UpdateCheck.Available): String?
 }
 
+/** Which APK asset in a GitHub Release an updater targets. */
+enum class UpdateAsset(val filePrefix: String) {
+    LAUNCHER("launcher"),
+    HVAC_BAR("hvac-bar"),
+}
+
 /** Result of [SelfUpdater.check]. */
 sealed interface UpdateCheck {
     data object Disabled : UpdateCheck
     data class UpToDate(val latestTag: String) : UpdateCheck
     data class Available(val tag: String, val apkUrl: String) : UpdateCheck
     data class Error(val message: String) : UpdateCheck
+}
+
+/**
+ * Picks the APK asset name for [target] from a GitHub Release's asset names.
+ * - [UpdateAsset.LAUNCHER]: prefers an `.apk` containing `"launcher"`, falling back to the first `.apk`
+ *   not containing `"hvac"`.
+ * - [UpdateAsset.HVAC_BAR]: requires an `.apk` containing `"hvac"`.
+ */
+fun selectApkAsset(assetNames: List<String>, target: UpdateAsset): String? {
+    val apks = assetNames.filter { it.endsWith(".apk", ignoreCase = true) }
+    return when (target) {
+        UpdateAsset.LAUNCHER -> apks.firstOrNull { it.contains("launcher", ignoreCase = true) }
+            ?: apks.firstOrNull { !it.contains("hvac", ignoreCase = true) }
+        UpdateAsset.HVAC_BAR -> apks.firstOrNull { it.contains("hvac", ignoreCase = true) }
+    }
 }
 
 /**
