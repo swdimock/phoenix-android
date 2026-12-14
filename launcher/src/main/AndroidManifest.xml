@@ -43,11 +43,44 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
 
         <service
             android:name=".audio.AudioPathService"
             android:exported="false" />
+
+        <receiver
+            android:name=".audio.AccWakeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.glsx.boot.ACCON" />
+                <action android:name="com.fyt.boot.ACCON" />
+                <action android:name="com.glsx.boot.ACCOFF" />
+                <action android:name="com.fyt.boot.ACCOFF" />
+                <action android:name="com.phoenix.mock.ACC_ON" />
+                <action android:name="com.phoenix.mock.ACC_OFF" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".vehicle.CaptureReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.phoenix.launcher.action.CAPTURE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".vehicle.AudioSourceReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.phoenix.launcher.action.AUDIO_SOURCE" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

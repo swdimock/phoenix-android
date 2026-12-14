@@ -55,10 +55,11 @@ object CanbusCodes {
 
 /**
  * Well-known MAIN (module 0) codes. Outside ambient is reported here on FYT units, not under `U_AIR_*`
- * (chrisuthe wiki: `U_TEMP_OUT`; packing verified on WK2 / `wk2-climate`). F-150 encoding UNVERIFIED.
+ * (chrisuthe wiki: `U_TEMP_OUT`; packing verified on WK2 / `wk2-climate`). This unit's status bar uses bit 28
+ * as the Fahrenheit flag and tenths of that unit plus 1000.
  */
 object MainCodes {
-    /** Outside air temperature. Packed: bit 28 = valid, low 16 bits = tenths °C + 1000. */
+    /** Outside air temperature. WK2: bit 28 = valid, low 16 bits = tenths °C + 1000. */
     const val U_TEMP_OUT = 40
 }
 

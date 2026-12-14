@@ -40,7 +40,20 @@ fun AaPane(
     }
 }
 
-/** Pane for a mode served by a vendor app (radio, phone). */
+/** Pane for the factory FM tuner (controlled via CANBUS source selection rather than com.syu.radio). */
+@Composable
+fun RadioPane(onOpen: () -> Unit) {
+    PaneColumn {
+        InfoCard(
+            title = "FM Radio",
+            body = "Uses the truck's factory FM tuner and source screen.",
+        ) {
+            BigButton("Open FM Radio", onOpen, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Pane for a mode served by a vendor app (phone). */
 @Composable
 fun VendorAppPane(
     title: String,

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.phoenix.fytipc.ConnectionState
@@ -12,6 +13,7 @@ import com.phoenix.fytipc.FytToolkit
 import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.fytipc.Modules
 import com.phoenix.launcher.host.AaAutoLaunchGate
+import com.phoenix.launcher.host.PackageAaHost
 import com.phoenix.launcher.audio.AudioPathBroadcasts
 import com.phoenix.launcher.audio.AudioPathConfig
 import com.phoenix.launcher.audio.AudioPathService
@@ -32,7 +34,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -88,6 +93,66 @@ class PhoenixLauncherApp : Application() {
         )
         registerSystemEvents()
         restartAudioPathOnRebind()
+        observeFactorySource()
+    }
+
+    @Volatile private var sourceName: String = ""
+    @Volatile private var displayText: String = ""
+
+    private fun observeFactorySource() {
+        appScope.launch {
+            toolkit.module(Modules.CANBUS)
+                .updates(SOURCE_NAME_CODE)
+                .retryWhen { _, _ -> delay(2_000); true }
+                .collect { update -> sourceName = update.strings?.firstOrNull()?.trim().orEmpty() }
+        }
+        appScope.launch {
+            toolkit.module(Modules.CANBUS)
+                .updates(DISPLAY_TEXT_CODE)
+                .retryWhen { _, _ -> delay(2_000); true }
+                .collect { update -> displayText = update.strings?.firstOrNull()?.trim().orEmpty() }
+        }
+    }
+
+    /**
+     * Selects AUX only when the factory ACM is not already on SYNC / AUX (or OFF).
+     * Pressing AUX while already on SYNC moves the truck to jukebox.
+     */
+    suspend fun selectAuxIfNeeded(commands: List<ModuleCommand>, note: String): Boolean {
+        if (commands.isEmpty()) return false
+        if (!needsAuxPress(sourceName, displayText)) {
+            Log.i(TAG, "$note: already on source=$sourceName display=$displayText; skipping AUX press")
+            return false
+        }
+        Log.i(TAG, "$note: source=$sourceName display=$displayText; selecting AUX")
+        sendSource(commands, note)
+        return true
+    }
+
+    /**
+     * Steps the factory AM/FM button until an FM band is active. `com.syu.ms` opens the factory
+     * source screen automatically on the source change, without needing the disabled `com.syu.radio` app.
+     */
+    suspend fun selectFmRadio(commands: List<ModuleCommand>, note: String) {
+        if (commands.isEmpty()) return
+        if (isFmSource(sourceName)) {
+            Log.i(TAG, "$note: already on $sourceName; sending AM/FM to show factory source screen")
+            sendSource(commands, note)
+            return
+        }
+        var presses = 0
+        while (presses < MAX_FM_PRESSES && !isFmSource(sourceName)) {
+            val beforeSource = sourceName
+            val beforeDisplay = displayText
+            Log.i(TAG, "$note: source=$beforeSource display=$beforeDisplay; sending AM/FM")
+            sendSource(commands, note)
+            presses++
+            val deadline = SystemClock.uptimeMillis() + SOURCE_CHANGE_TIMEOUT_MS
+            while (SystemClock.uptimeMillis() < deadline && sourceName == beforeSource && displayText == beforeDisplay) {
+                delay(100)
+            }
+            delay(AFTER_CHANGE_SETTLE_MS)
+        }
     }
 
     /** Sends a vendor command, records it if a capture is running, and never throws. */
@@ -96,23 +161,76 @@ class PhoenixLauncherApp : Application() {
         return toolkit.trySend(command) { logW("command $command failed: $it") }
     }
 
+    /**
+     * Sends a SYNC button sequence. A press is followed by its release after
+     * [AudioPathStateMachine.SOURCE_BUTTON_HOLD_MS].
+     */
+    suspend fun sendSource(commands: List<ModuleCommand>, note: String): Boolean {
+        var ok = true
+        commands.forEachIndexed { index, command ->
+            if (index > 0) delay(AudioPathStateMachine.SOURCE_BUTTON_HOLD_MS)
+            ok = send(command, note) && ok
+        }
+        return ok
+    }
+
+    private var wakeJob: Job? = null
+    private var wakeLaunchJob: Job? = null
+
+    /** Applies screen and ignition events. ACC on selects AUX again after the amp has had time to wake. */
+    fun onSystemEvent(action: String?) {
+        Log.i(TAG, "system event $action")
+        when {
+            action == Intent.ACTION_SCREEN_ON -> {
+                AudioPathService.start(this)
+                audioPath.start()
+            }
+            AudioPathBroadcasts.isAccOn(action) -> scheduleWakeSelect()
+            action == Intent.ACTION_SCREEN_OFF || AudioPathBroadcasts.isAccOff(action) -> {
+                wakeJob?.cancel()
+                wakeLaunchJob?.cancel()
+                audioPath.reset()
+            }
+        }
+    }
+
+    private fun scheduleWakeSelect() {
+        wakeJob?.cancel()
+        wakeLaunchJob?.cancel()
+        audioPath.reset()
+        wakeJob = appScope.launch {
+            delay(WAKE_SELECT_DELAY_MS)
+            AudioPathService.start(this@PhoenixLauncherApp)
+            audioPath.restart()
+        }
+        wakeLaunchJob = appScope.launch {
+            delay(WAKE_AA_LAUNCH_DELAY_MS)
+            launchReceiverAfterWake()
+        }
+    }
+
+    /** Opens Android Auto after the phone has had time to return to the USB bus. */
+    private fun launchReceiverAfterWake() {
+        val host = PackageAaHost(this, { settings.value }, { audioPath.state.value.audioReady })
+        if (!host.isInstalled()) return
+        val started = host.launch()
+        Log.i(TAG, "wake Android Auto launch started=$started")
+    }
+
     private fun registerSystemEvents() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(AudioPathBroadcasts.ACTION_ACC_ON)
             addAction(AudioPathBroadcasts.ACTION_ACC_OFF)
+            addAction(AudioPathBroadcasts.ACTION_GLSX_ACC_ON)
+            addAction(AudioPathBroadcasts.ACTION_FYT_ACC_ON)
+            addAction(AudioPathBroadcasts.ACTION_GLSX_ACC_OFF)
+            addAction(AudioPathBroadcasts.ACTION_FYT_ACC_OFF)
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                Log.i(TAG, "system event ${intent.action}")
-                when (intent.action) {
-                    Intent.ACTION_SCREEN_ON, AudioPathBroadcasts.ACTION_ACC_ON -> {
-                        AudioPathService.start(context)
-                        audioPath.start()
-                    }
-                    Intent.ACTION_SCREEN_OFF, AudioPathBroadcasts.ACTION_ACC_OFF -> audioPath.reset()
-                }
+                onSystemEvent(intent.action)
             }
         }
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
@@ -144,6 +262,35 @@ class PhoenixLauncherApp : Application() {
 
     companion object {
         private const val TAG = "PhoenixLauncher"
+
+        /**
+         * Delay after ignition on before selecting AUX. On this truck the amp mute was released about
+         * 5 seconds after ACC on.
+         */
+        const val WAKE_SELECT_DELAY_MS = 6_000L
+
+        /**
+         * The phone reappears on USB about 12 seconds after ACC on. Launching then lets the
+         * receiver open the accessory that is already attached.
+         */
+        const val WAKE_AA_LAUNCH_DELAY_MS = 16_000L
+
+        private const val SOURCE_NAME_CODE = 129
+        private const val DISPLAY_TEXT_CODE = 142
+        private const val MAX_FM_PRESSES = 3
+        private const val SOURCE_CHANGE_TIMEOUT_MS = 1_500L
+        private const val AFTER_CHANGE_SETTLE_MS = 250L
+
+        internal fun isFmSource(sourceName: String): Boolean =
+            sourceName.trim().startsWith("FM", ignoreCase = true)
+
+        internal fun needsAuxPress(sourceName: String, displayText: String): Boolean {
+            if (displayText.trim().contains("AUX", ignoreCase = true)) return false
+            val source = sourceName.trim()
+            if (source.equals("OFF", ignoreCase = true)) return false
+            if (source.equals("SYNC", ignoreCase = true)) return false
+            return true
+        }
     }
 }
 

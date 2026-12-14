@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
 
     <application
         android:name=".HvacBarApp"
@@ -41,6 +42,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="com.phoenix.hvacbar.action.SHOW" />
                 <action android:name="com.phoenix.mock.ACC_ON" />
+                <action android:name="com.glsx.boot.ACCON" />
+                <action android:name="com.fyt.boot.ACCON" />
             </intent-filter>
         </receiver>
 

@@ -12,7 +12,7 @@ import org.junit.Test
 
 class ClimateCommandTest {
 
-    private fun cmd(index: Int) = ModuleCommand(Modules.CANBUS, 6, intArrayOf(1, index))
+    private fun cmd(index: Int, code: Int = 6) = ModuleCommand(Modules.CANBUS, code, intArrayOf(1, index))
 
     private val expected: Map<ClimateAction, Int?> = mapOf(
         ClimateAction.ToggleAc to 1,
@@ -45,27 +45,48 @@ class ClimateCommandTest {
 
     @Test
     fun `every action maps to its WK2 index`() {
-        for (profile in VehicleProfiles.all) {
-            for (action in ClimateActions.all) {
-                if (action == ClimateAction.CycleMode) continue
-                check(action in expected) { "no expectation for $action" }
-                assertThat(profile.command(action, ClimateState.EMPTY)).isEqualTo(expected[action]?.let(::cmd))
-            }
+        for (action in ClimateActions.all) {
+            if (action == ClimateAction.CycleMode) continue
+            check(action in expected) { "no expectation for $action" }
+            assertThat(Wk2ReferenceProfile.command(action, ClimateState.EMPTY)).isEqualTo(expected[action]?.let(::cmd))
         }
         assertThat(ClimateActions.all.toSet()).isEqualTo(expected.keys + ClimateAction.CycleMode)
     }
 
     @Test
+    fun `F-150 actions use command code 0 and the vendor indices`() {
+        val fordExpected = expected.mapValues { (action, index) ->
+            when (action) {
+                ClimateAction.ToggleMaxAc, ClimateAction.ToggleRearDefrost,
+                is ClimateAction.CycleSeatCool,
+                -> null
+                else -> index
+            }
+        }
+        for (action in ClimateActions.all) {
+            if (action == ClimateAction.CycleMode) continue
+            assertThat(FordF150Profile.command(action, ClimateState.EMPTY))
+                .isEqualTo(fordExpected[action]?.let { cmd(it, FordF150Profile.CMD_CODE) })
+        }
+        assertThat(FordF150Profile.command(ClimateAction.CycleSeatHeat(Zone.DRIVER), ClimateState.EMPTY))
+            .isEqualTo(cmd(17, 0))
+        assertThat(FordF150Profile.command(ClimateAction.CycleSeatHeat(Zone.PASSENGER), ClimateState.EMPTY))
+            .isEqualTo(cmd(18, 0))
+    }
+
+    @Test
     fun `cycle mode sends the setter of the next settable mode`() {
+        fun next(p: com.phoenix.fytipc.profile.VehicleProfile, m: AirMode) =
+            p.command(ClimateAction.CycleMode, ClimateState().withMode(m))
         for (p in VehicleProfiles.all) {
-            fun next(m: AirMode) = p.command(ClimateAction.CycleMode, ClimateState().withMode(m))
-            assertThat(next(AirMode.FACE)).isEqualTo(cmd(9))
-            assertThat(next(AirMode.FACE_FEET)).isEqualTo(cmd(10))
-            assertThat(next(AirMode.FEET)).isEqualTo(cmd(11))
-            assertThat(next(AirMode.FEET_DEFROST)).isEqualTo(cmd(8))
-            assertThat(next(AirMode.UNKNOWN)).isEqualTo(cmd(8))
-            assertThat(next(AirMode.DEFROST)).isEqualTo(cmd(8))
-            assertThat(next(AirMode.AUTO)).isEqualTo(cmd(8))
+            val code = if (p === FordF150Profile) 0 else 6
+            assertThat(next(p, AirMode.FACE)).isEqualTo(cmd(9, code))
+            assertThat(next(p, AirMode.FACE_FEET)).isEqualTo(cmd(10, code))
+            assertThat(next(p, AirMode.FEET)).isEqualTo(cmd(11, code))
+            assertThat(next(p, AirMode.FEET_DEFROST)).isEqualTo(cmd(8, code))
+            assertThat(next(p, AirMode.UNKNOWN)).isEqualTo(cmd(8, code))
+            assertThat(next(p, AirMode.DEFROST)).isEqualTo(cmd(8, code))
+            assertThat(next(p, AirMode.AUTO)).isEqualTo(cmd(8, code))
         }
     }
 
@@ -108,5 +129,22 @@ class ClimateCommandTest {
         assertThat(VehicleProfiles.byId("nope")).isSameInstanceAs(FordF150Profile)
         assertThat((FordF150Profile as ClimateCodec).tempRangeF).isEqualTo(60..85)
         assertThat(Wk2ReferenceProfile.seatLevelCycle).containsExactly(0, 3, 1).inOrder()
+    }
+
+    @Test
+    fun `F-150 AUX and radio are SYNC button press and release`() {
+        assertThat(FordF150Profile.audioSourceSelectCommands.map { it.code to it.ints!!.toList() })
+            .containsExactly(2 to listOf(11, 1), 2 to listOf(11, 0)).inOrder()
+        assertThat(FordF150Profile.audioSourceRadioCommands.map { it.code to it.ints!!.toList() })
+            .containsExactly(2 to listOf(12, 1), 2 to listOf(12, 0)).inOrder()
+        assertThat(FordF150Profile.audioSourceSelectCommand)
+            .isEqualTo(FordF150Profile.audioSourceSelectCommands.first())
+        assertThat(FordF150Profile.audioSourceRadioCommand)
+            .isEqualTo(FordF150Profile.audioSourceRadioCommands.first())
+        assertThat(FordF150Profile.audioSourcePowerCommands.map { it.code to it.ints!!.toList() })
+            .containsExactly(2 to listOf(3, 1), 2 to listOf(3, 0)).inOrder()
+        assertThat(Wk2ReferenceProfile.audioSourceSelectCommands).isEmpty()
+        assertThat(Wk2ReferenceProfile.audioSourceRadioCommands).isEmpty()
+        assertThat(Wk2ReferenceProfile.audioSourcePowerCommands).isEmpty()
     }
 }

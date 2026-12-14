@@ -40,7 +40,13 @@ fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(color, CircleShape))
-            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 10.dp),
+            )
         }
     }
 }

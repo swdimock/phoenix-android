@@ -40,12 +40,14 @@ class CaptureRecorder(
         _file.value?.let { return it }
         val dir = directory()?.apply { mkdirs() } ?: return null.also { log("no captures directory") }
         val file = File(dir, "capture-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.jsonl")
-        val subscriptions = FrameRecorder.profileSubscriptions(profile()) +
+        // Survey set, not just the profile's unverified climate codes: the first truck captures have to
+        // see whatever the CAN box actually publishes (HVAC, radio, sound, steering, raw MCU frames).
+        val subscriptions = FrameRecorder.truckSurveySubscriptions() +
             (MockSyuDebug.MODULE to setOf(MockSyuDebug.AUDIO_PATH_READY, MockSyuDebug.AUDIBLE))
         return try {
-            val r = FrameRecorder.toFile(toolkit, file, subscriptions)
+            val r = FrameRecorder.toFile(toolkit, file, subscriptions, captureRawFrames = true)
             r.start(scope + Dispatchers.IO)
-            r.mark("recording started by com.phoenix.launcher")
+            r.mark("recording started by com.phoenix.launcher wall=${System.currentTimeMillis()} profile=${profile().id}")
             recorder = r
             _file.value = file
             file

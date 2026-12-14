@@ -55,11 +55,20 @@ object AaLaunchExtras {
     const val EXTRA_PORT = "phoenix.port"
     const val EXTRA_INSET_BOTTOM = "phoenix.inset_bottom"
 
+    /** Android Auto display density. Higher values draw larger icons and text. */
+    const val EXTRA_DPI = "phoenix.dpi"
+
     /** Whether the receiver should draw its own floating HOME button over the projection. */
     const val EXTRA_HOME_BUTTON = "phoenix.home_button"
 
     /** Height of the hvac-bar overlay pinned to the bottom of the screen (hvac-bar `BarGeometry.HEIGHT_PX`). */
     const val HVAC_BAR_HEIGHT_PX = 227
+
+    /**
+     * Density confirmed on the truck panel. The receiver otherwise announces a smaller automatic
+     * value, which draws Android Auto icons too small to use while driving.
+     */
+    const val AA_DPI = 320
 
     fun from(settings: LauncherSettings): Map<String, Any> = buildMap {
         put(EXTRA_TRANSPORT, settings.aaTransport.id)
@@ -68,6 +77,7 @@ object AaLaunchExtras {
             put(EXTRA_PORT, settings.aaTcpPort)
         }
         put(EXTRA_INSET_BOTTOM, HVAC_BAR_HEIGHT_PX)
+        put(EXTRA_DPI, AA_DPI)
         // The HVAC bar carries HOME; the receiver's floating button would only cover Android Auto's own controls.
         put(EXTRA_HOME_BUTTON, false)
     }

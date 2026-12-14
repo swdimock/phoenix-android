@@ -39,7 +39,7 @@ data class BarUiState(
     val maxAc: Lamp,
     val frontDefrost: Lamp,
     val recirculate: Lamp,
-    /** Derived airflow mode: drawn as a glyph on the MODE button ([modeText] for AUTO / unknown and descriptions). */
+    /** Derived airflow mode: drawn as a glyph on the MODE button ([modeText] for automatic / unknown and descriptions). */
     val mode: AirMode,
     val driverTemp: TempText,
     val passengerTemp: TempText,
@@ -89,7 +89,7 @@ internal fun modeText(mode: AirMode): String = when (mode) {
     AirMode.FEET -> "FEET"
     AirMode.FEET_DEFROST -> "FEET+DEF"
     AirMode.DEFROST -> "DEF"
-    AirMode.AUTO -> BarUiState.AUTO_TEXT
+    AirMode.AUTO -> "MODE"
     AirMode.UNKNOWN -> BarUiState.UNKNOWN_TEXT
 }
 

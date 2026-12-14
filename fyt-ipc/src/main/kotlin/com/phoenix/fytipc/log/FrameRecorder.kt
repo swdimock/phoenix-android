@@ -88,6 +88,21 @@ class FrameRecorder(
             return out
         }
 
+        /**
+         * Wide survey used on the real head unit. The F-150 code numbers are still unverified, so a
+         * capture that only listened to the Jeep reference codes would miss the truck's actual updates.
+         * Covers climate, capability flags, raw MCU frames, radio, sound, steering keys, Bluetooth and MAIN.
+         */
+        fun truckSurveySubscriptions(): Map<Int, Set<Int>> = mapOf(
+            Modules.CANBUS to ((0..255) + (1000..1100)).toSet(),
+            Modules.MAIN to (0..120).toSet(),
+            Modules.RADIO to (0..120).toSet(),
+            Modules.SOUND to (0..120).toSet(),
+            Modules.STEER to (0..80).toSet(),
+            Modules.BT to (0..60).toSet(),
+            Modules.CUSTOMER to (0..40).toSet(),
+        )
+
         fun toFile(
             toolkit: FytToolkit,
             file: File,

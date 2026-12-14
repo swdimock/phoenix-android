@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,18 +65,22 @@ fun LauncherScreen(
 private fun Header(audioPath: AudioPathState, connection: ConnectionState) {
     val palette = PhoenixTheme.palette
     Column(Modifier.fillMaxWidth().background(palette.headerBand)) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             HennesseyBadge()
-            Spacer(Modifier.weight(1f))
-            StatusChip(connection.label, connection.color(palette))
-            Spacer(Modifier.width(12.dp))
-            StatusChip(audioPath.label, audioPath.color(palette))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusChip(connection.label, connection.color(palette))
+                StatusChip(audioPath.chipLabel, audioPath.color(palette))
+            }
         }
         Box(Modifier.fillMaxWidth().height(3.dp).background(palette.accent))
     }
@@ -124,3 +126,12 @@ private fun AudioPathState.color(palette: PhoenixPalette): Color = when (this) {
 }
 
 private val AudioFailedColor = Color(0xFFFFAB40)
+
+/** Short status for the header chip. The notification keeps the longer [label]. */
+private val AudioPathState.chipLabel: String
+    get() = when (this) {
+        AudioPathState.WAITING -> "Audio: waiting"
+        AudioPathState.SELECTING -> "Audio: selecting"
+        AudioPathState.READY -> "Audio: ready"
+        AudioPathState.FAILED -> "Audio: proceeding"
+    }

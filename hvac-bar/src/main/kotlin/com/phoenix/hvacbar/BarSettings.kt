@@ -25,6 +25,11 @@ class BarSettings(context: Context) {
     /** Accent pushed by the launcher (`ThemeBroadcast`). [AccentPreset.DEFAULT] (Tuxedo Black) until the launcher says otherwise. */
     val accentPreset: StateFlow<AccentPreset> = _accentPreset.asStateFlow()
 
+    private val _collapsed = MutableStateFlow(false)
+
+    /** True while the bar is collapsed so controls underneath it can be reached. */
+    val collapsed: StateFlow<Boolean> = _collapsed.asStateFlow()
+
     private val _launcherHome = MutableStateFlow(false)
 
     /**
@@ -46,6 +51,10 @@ class BarSettings(context: Context) {
 
     fun setLauncherHome(visible: Boolean) {
         _launcherHome.value = visible
+    }
+
+    fun setCollapsed(value: Boolean) {
+        _collapsed.value = value
     }
 
     private companion object {

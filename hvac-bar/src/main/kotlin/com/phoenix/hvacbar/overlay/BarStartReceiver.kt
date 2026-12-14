@@ -20,6 +20,8 @@ class BarStartReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             ACTION_SHOW,
             ACTION_MOCK_ACC_ON,
+            "com.glsx.boot.ACCON",
+            "com.fyt.boot.ACCON",
         )
     }
 }

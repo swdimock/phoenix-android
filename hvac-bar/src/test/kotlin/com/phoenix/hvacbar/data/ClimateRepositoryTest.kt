@@ -28,11 +28,15 @@ class ClimateRepositoryTest {
     private val toolkit = FakeFytToolkit()
     private var now = 1_000L
 
-    private fun TestScope.repository(profile: VehicleProfile = FordF150Profile) = ClimateRepository(
+    private fun TestScope.repository(
+        profile: VehicleProfile = FordF150Profile,
+        writesEnabled: Boolean = true,
+    ) = ClimateRepository(
         toolkit = toolkit,
         profile = profile,
         scope = backgroundScope,
         clock = { now },
+        writesEnabled = writesEnabled,
     )
 
     @Test
@@ -65,8 +69,16 @@ class ClimateRepositoryTest {
 
         val sent = toolkit.commands.single()
         assertThat(sent.module).isEqualTo(Modules.CANBUS)
-        assertThat(sent.code).isEqualTo(Wk2ReferenceProfile.CMD_CODE)
-        assertThat(sent.ints!!.toList()).contains(Wk2ReferenceProfile.CmdIndex.POWER)
+        assertThat(sent.code).isEqualTo(FordF150Profile.CMD_CODE)
+        assertThat(sent.ints!!.toList()).containsExactly(FordF150Profile.CMD_PREFIX, FordF150Profile.CmdIndex.POWER).inOrder()
+    }
+
+    @Test
+    fun writesStayDisabledWhenTurnedOff() = runTest(UnconfinedTestDispatcher()) {
+        val repo = repository(writesEnabled = false)
+        assertThat(repo.send(BarControl.DRIVER_TEMP_UP.action)).isEqualTo(SendResult.WRITES_DISABLED)
+        advanceUntilIdle()
+        assertThat(toolkit.commands).isEmpty()
     }
 
     @Test

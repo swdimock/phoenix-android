@@ -16,7 +16,7 @@ Full background and phased plan: the Cursor plan file `phoenix_f-150_head_unit_r
 | `mock-syu-ms` | app | **`com.syu.ms`** | Emulator stand-in for the vendor service. Same package, action, descriptors and transaction ids. Simulates the F-150 climate system, the boot audio race, and replays captures |
 | `launcher` | app | `com.phoenix.launcher` | HOME app. Boots into AA, switcher AA / Radio / Phone / Settings, audio-path readiness state machine, self-update |
 | `hvac-bar` | app | `com.phoenix.hvacbar` | Omnipresent climate bar overlay replacing `com.syu.air` |
-| `aa-receiver` | app (external) | `com.andrerinas.headunitrevived` | Android Auto receiver: our Open Headunit fork (AGPL-3.0) at [swdimock/open-headunit](https://github.com/swdimock/open-headunit), branch `phoenix`, checked out as the sibling `../open-headunit` (remote `origin` = fork, `upstream` = andreknieriem/open-headunit), kept out of this repo. Based on upstream `ae74788d8312` (4.0.0-beta2); rebase `phoenix` onto upstream to pick up new AA releases. Built by `scripts/build-receiver.sh` (needs NDK 29.0.14206865, CMake 3.22.1). The launcher starts it with `phoenix.transport` = `tcp`/`usb`, `phoenix.host`, `phoenix.port`, `phoenix.inset_bottom` = 227, `phoenix.home_button` = false (the bar has HOME); it mutes audio while `AUDIO_PATH ready=false`. Changes: its `docs/PHOENIX-CHANGES.md`. Emulator TCP setup: `docs/ANDROID-AUTO-EMULATOR.md` |
+| `aa-receiver` | app (external) | `com.andrerinas.headunitrevived` | Android Auto receiver: our Open Headunit fork (AGPL-3.0) at [swdimock/open-headunit](https://github.com/swdimock/open-headunit), branch `phoenix`, checked out as the sibling `../open-headunit` (remote `origin` = fork, `upstream` = andreknieriem/open-headunit), kept out of this repo. Based on upstream `ae74788d8312` (4.0.0-beta2); rebase `phoenix` onto upstream to pick up new AA releases. Built by `scripts/build-receiver.sh` (needs NDK 29.0.14206865, CMake 3.22.1). The launcher starts it with `phoenix.transport` = `tcp`/`usb`, `phoenix.host`, `phoenix.port`, `phoenix.inset_bottom` = 227, `phoenix.dpi` = 320, `phoenix.home_button` = false (the bar has HOME); it mutes audio while `AUDIO_PATH ready=false`. Changes: its `docs/PHOENIX-CHANGES.md`. Emulator TCP setup: `docs/ANDROID-AUTO-EMULATOR.md` |
 
 Dependency direction: `mock-syu-ms`, `launcher`, `hvac-bar` -> `fyt-ipc`; `launcher`, `hvac-bar` -> `ui-theme`.
 Apps never depend on each other.
@@ -131,10 +131,11 @@ the bar can fill the HOME key; the bar's `HomeReceiver` updates an ephemeral `Ba
 
 **Clock and outside ambient.** The system clock and truck OAT sit at the right end of the top climate row
 (`StatusReadouts`), so they stay visible over Android Auto without crowding the HOME key. FYT reports OAT on MAIN
-module code `MainCodes.U_TEMP_OUT` (40), packed as bit 28 valid + (tenths °C + 1000) in the low 16 bits
-(`FytOutsideTemp`; verified on WK2 / `wk2-climate`). The F-150 packing is UNVERIFIED until captured in the truck;
-until then the readout shows `--` when nothing valid arrives. The climate repository subscribes via
-`VehicleProfile.climateSubscriptions` (CANBUS air codes + MAIN 40).
+module code `MainCodes.U_TEMP_OUT` (40). The status bar on this unit treats bit 28 as the Fahrenheit flag and the
+low field as tenths of that unit plus 1000. The truck value `0x10000532` displays as 33°F. WK2 uses the same code
+with bit 28 as a valid flag and the value as tenths °C (`FytOutsideTemp.decode`). The readout shows `--` when
+nothing valid arrives. The climate repository subscribes via `VehicleProfile.climateSubscriptions`
+(CANBUS air codes + MAIN 40).
 
 ## Emulator
 

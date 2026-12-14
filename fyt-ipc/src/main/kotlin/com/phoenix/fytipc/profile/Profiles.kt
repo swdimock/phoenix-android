@@ -1,12 +1,14 @@
 package com.phoenix.fytipc.profile
 
 import com.phoenix.fytipc.CanbusCodes
+import com.phoenix.fytipc.MainCodes
 import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.fytipc.ModuleUpdate
 import com.phoenix.fytipc.Modules
 import com.phoenix.fytipc.climate.AirMode
 import com.phoenix.fytipc.climate.ClimateAction
 import com.phoenix.fytipc.climate.ClimateState
+import com.phoenix.fytipc.climate.Zone
 
 /**
  * Reference profile transcribed from chrisuthe/7870-Projects (Jeep Grand Cherokee WK2, UIS7870,
@@ -124,27 +126,151 @@ object Wk2ReferenceProfile : VehicleProfile, ClimateCodec {
 
 /**
  * 2009-2014 Ford F-150 (2011 Raptor, Sync 2, dual-zone auto climate) on Phoenix Automotive FYT UIS7862.
- * CAN box: Phoenix "SimpleCan"/ChuangYuanTong Ford protocol; Car Model shows "...-FordF150".
+ * CAN box id 721349 (`CAR_453_PA_Ford_F150_10_CD`), protocol name `10F150_240117`.
  *
- * UNVERIFIED, all of it: delegates to [Wk2ReferenceProfile] until values are recorded in the truck.
- * The `U_AIR_*` read codes are universal FYT constants, so they are the most likely to hold; the
- * write indices are per CAN-box profile and are the most likely to be wrong. The wiki's supported-vehicle
- * list puts the 2014/2020 F-150 on the same PA base-374 profile as the WK2 (canbus id 3015030), but the
- * 2011 truck's box may be a different protocol entirely. Fields to confirm in plan Phase 1:
- *  - read codes for each bar element (baseline/diff method), and the canbus id (code 1000)
- *  - write indices for each bar button (two-pass sweep of `cmd(6, {1, N})`, wiki page 6)
- *  - setpoint range (Ford panel shows 60..85 F; UNVERIFIED). Seats: heated only, no ventilation (owner confirmed)
- *  - outside ambient: MAIN [com.phoenix.fytipc.MainCodes.U_TEMP_OUT] packing (WK2 form assumed; capture to confirm)
- *  - audio readiness signal + source select command (Phase 1c recording)
+ * Read codes were observed on the truck on 2026-12-12. Write indices come from
+ * `Car_0452_PA_Ford_F150.sendCmd`, which sends module 7, command 0, payload `{1, index}`.
+ * Those writes have not been sent from this app yet.
+ *
+ * Seat heat is assumed: levels on codes 29 and 30, cycle commands 17 and 18. Both levels stayed 0
+ * while the stock seat icons were tapped.
  */
-object FordF150Profile : VehicleProfile by Wk2ReferenceProfile, ClimateCodec by Wk2ReferenceProfile {
+object FordF150Profile : VehicleProfile, ClimateCodec {
     override val id = "ford-f150-2009-2014"
     override val displayName = "Ford F-150 2009-2014 (Phoenix)"
 
-    // UNVERIFIED: Ford dual-zone EATC range.
-    override val tempRangeF: IntRange = 60..85
+    /** Observed CAN box id on codes 1000 and 1037. */
+    const val CANBUS_ID = 721349
 
-    // UNVERIFIED placeholder: Ford selects OEM AUX via the CAN box. Replace with the recorded command.
-    override val audioSourceSelectCommand: ModuleCommand? = null
-    override val audioSourceRadioCommand: ModuleCommand? = null
+    /** Volume and mute. Not a climate code. Mute is the value 0. */
+    const val VOLUME = 127
+
+    /** `Car_0452_PA_Ford_F150.CMD_AIR_CTRL`. */
+    const val CMD_CODE = 0
+
+    const val CMD_PREFIX = 1
+
+    object CmdIndex {
+        const val AC = 1
+        const val AUTO = 2
+        const val RECIRC = 3
+        const val TEMP_LEFT_UP = 4
+        const val TEMP_LEFT_DOWN = 5
+        const val FAN_UP = 6
+        const val FAN_DOWN = 7
+        const val AIRFLOW_FACE = 8
+        const val AIRFLOW_FACE_FEET = 9
+        const val AIRFLOW_FEET = 10
+        const val AIRFLOW_FEET_DEFROST = 11
+        const val FRONT_DEFROST = 12
+        const val DUAL = 13
+        const val REAR = 14
+        const val POWER = 16
+        const val SEAT_HEAT_LEFT = 17
+        const val SEAT_HEAT_RIGHT = 18
+        const val TEMP_RIGHT_UP = 20
+        const val TEMP_RIGHT_DOWN = 21
+        const val SEAT_COOL_LEFT = 22
+        const val SEAT_COOL_RIGHT = 23
+        const val HEATED_WHEEL = 24
+    }
+
+    val airflowSetters: Map<AirMode, Int> = linkedMapOf(
+        AirMode.FACE to CmdIndex.AIRFLOW_FACE,
+        AirMode.FACE_FEET to CmdIndex.AIRFLOW_FACE_FEET,
+        AirMode.FEET to CmdIndex.AIRFLOW_FEET,
+        AirMode.FEET_DEFROST to CmdIndex.AIRFLOW_FEET_DEFROST,
+    )
+
+    // Ford dual-zone range. Captures showed 70..73 F; the ends of the range were not swept.
+    override val tempRangeF: IntRange = 60..85
+    override val fanMax: Int = 7
+    /** Assumed cycle. Seat levels stayed 0 during the truck captures. */
+    override val seatLevelCycle: List<Int> = listOf(0, 3, 1)
+    override val settableModes: List<AirMode> = airflowSetters.keys.toList()
+
+    override val climateReadCodes: Set<Int> = setOf(
+        Wk2ReferenceProfile.Codes.U_AIR_POWER,
+        Wk2ReferenceProfile.Codes.U_AIR_AC,
+        Wk2ReferenceProfile.Codes.U_AIR_CYCLE,
+        Wk2ReferenceProfile.Codes.U_AIR_AUTO,
+        Wk2ReferenceProfile.Codes.U_AIR_BLOW_UP_LEFT,
+        Wk2ReferenceProfile.Codes.U_AIR_BLOW_BODY_LEFT,
+        Wk2ReferenceProfile.Codes.U_AIR_BLOW_FOOT_LEFT,
+        Wk2ReferenceProfile.Codes.U_AIR_WIND_LEVEL,
+        Wk2ReferenceProfile.Codes.U_AIR_TEMP_LEFT,
+        Wk2ReferenceProfile.Codes.U_AIR_TEMP_RIGHT,
+        Wk2ReferenceProfile.Codes.U_AIR_SEAT_HEAT_LEFT,
+        Wk2ReferenceProfile.Codes.U_AIR_SEAT_HEAT_RIGHT,
+        Wk2ReferenceProfile.Codes.U_AIR_TEMP_UNIT,
+        Wk2ReferenceProfile.Codes.U_AIR_DUAL_SYNC,
+        Wk2ReferenceProfile.Codes.U_AIR_FRONT_DEFROST,
+    )
+
+    override val climateSubscriptions: Map<Int, Set<Int>>
+        get() = mapOf(
+            Modules.CANBUS to climateReadCodes,
+            Modules.MAIN to setOf(MainCodes.U_TEMP_OUT),
+        )
+
+    override fun reduce(state: ClimateState, update: ModuleUpdate): ClimateState {
+        if (update.module == Modules.MAIN && update.code == MainCodes.U_TEMP_OUT) {
+            val raw = update.int0 ?: return state
+            return state.copy(outsideTemp = FytOutsideTemp.decodeStatusBar(raw), lastUpdateMs = update.timestampMs)
+        }
+        if (update.module == Modules.CANBUS && update.code == VOLUME) return state
+        return ClimateReducers.reduceGeneric(state, update)
+    }
+
+    override fun command(action: ClimateAction, current: ClimateState): ModuleCommand? {
+        val i = CmdIndex
+        val index = when (action) {
+            ClimateAction.Power -> i.POWER
+            ClimateAction.ToggleAuto -> i.AUTO
+            ClimateAction.ToggleAc -> i.AC
+            ClimateAction.ToggleMaxAc -> return null
+            ClimateAction.ToggleDual -> i.DUAL
+            ClimateAction.ToggleRecirculate -> i.RECIRC
+            ClimateAction.ToggleRearDefrost -> return null
+            ClimateAction.ToggleFrontDefrost -> i.FRONT_DEFROST
+            ClimateAction.FanUp -> i.FAN_UP
+            ClimateAction.FanDown -> i.FAN_DOWN
+            ClimateAction.CycleMode -> airflowSetters.getValue(
+                FytAirflow.next(current.mode, settableModes),
+            )
+            is ClimateAction.SetMode -> airflowSetters[action.mode] ?: return null
+            is ClimateAction.TempUp -> if (action.zone == Zone.DRIVER) i.TEMP_LEFT_UP else i.TEMP_RIGHT_UP
+            is ClimateAction.TempDown -> if (action.zone == Zone.DRIVER) i.TEMP_LEFT_DOWN else i.TEMP_RIGHT_DOWN
+            is ClimateAction.CycleSeatHeat -> if (action.zone == Zone.DRIVER) i.SEAT_HEAT_LEFT else i.SEAT_HEAT_RIGHT
+            is ClimateAction.CycleSeatCool -> return null
+        }
+        return ModuleCommand(Modules.CANBUS, CMD_CODE, intArrayOf(CMD_PREFIX, index))
+    }
+
+    override fun encode(state: ClimateState): Map<Int, Int> = ClimateReducers.encodeGeneric(state)
+
+    override val audioReadinessCodes: Set<Int> = setOf(CanbusCodes.U_EXIST_AIR)
+    override fun isAudioPathReadySignal(update: ModuleUpdate): Boolean =
+        update.module == Modules.CANBUS && update.code in audioReadinessCodes && (update.int0 ?: 0) > 0
+
+    /**
+     * `PAFordCarSyncActi.sendCmd` sends CANBUS command 2 with `{button, pressed}`.
+     * AUX is button 11 and AM/FM is button 12. Press is 1, release is 0.
+     */
+    const val SYNC_BUTTON_CMD = 2
+    const val SYNC_POWER = 3
+    const val SYNC_AUX = 11
+    const val SYNC_AMFM = 12
+
+    private fun syncButton(button: Int, pressed: Int) =
+        ModuleCommand(Modules.CANBUS, SYNC_BUTTON_CMD, intArrayOf(button, pressed))
+
+    override val audioSourceSelectCommand: ModuleCommand = syncButton(SYNC_AUX, 1)
+    override val audioSourceRadioCommand: ModuleCommand = syncButton(SYNC_AMFM, 1)
+    override val audioSourceSelectCommands: List<ModuleCommand> =
+        listOf(syncButton(SYNC_AUX, 1), syncButton(SYNC_AUX, 0))
+    override val audioSourceRadioCommands: List<ModuleCommand> =
+        listOf(syncButton(SYNC_AMFM, 1), syncButton(SYNC_AMFM, 0))
+    override val audioSourcePowerCommands: List<ModuleCommand> =
+        listOf(syncButton(SYNC_POWER, 1), syncButton(SYNC_POWER, 0))
 }

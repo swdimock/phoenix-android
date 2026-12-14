@@ -96,12 +96,15 @@ class AudioPathStateMachine(
         log(if (signalled) "readiness signal received" else "no readiness signal within timeout")
         advance(AudioPathState.SELECTING)
 
-        val command = cfg.profile.audioSourceSelectCommand
-        if (command == null) {
+        val commands = cfg.profile.audioSourceSelectCommands
+        if (commands.isEmpty()) {
             log("profile ${cfg.profile.id} has no audioSourceSelectCommand; proceeding")
         } else {
             try {
-                sendCommand(command)
+                commands.forEachIndexed { index, command ->
+                    if (index > 0) delay(SOURCE_BUTTON_HOLD_MS)
+                    sendCommand(command)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -137,5 +140,8 @@ class AudioPathStateMachine(
 
     companion object {
         const val DEFAULT_SETTLE_MS = 1_500L
+
+        /** Hold time between a SYNC button press and its release. */
+        const val SOURCE_BUTTON_HOLD_MS = 200L
     }
 }

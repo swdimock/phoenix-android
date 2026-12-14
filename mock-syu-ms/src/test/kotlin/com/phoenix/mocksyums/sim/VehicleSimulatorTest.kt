@@ -96,20 +96,14 @@ class VehicleSimulatorTest {
     }
 
     @Test
-    fun `max ac macro and seat cycle`() {
-        send(ClimateAction.ToggleMaxAc)
-        val s = sim.state.value
-        assertThat(s.maxAc).isTrue()
-        assertThat(s.recirculate).isTrue()
-        assertThat(s.auto).isFalse()
-        assertThat(s.fanSpeed).isEqualTo(7)
-        assertThat(s.driverTemp.sentinel).isEqualTo(Setpoint.Sentinel.LO)
+    fun `max ac has no command and seat heat cycles`() {
+        assertThat(profile.command(ClimateAction.ToggleMaxAc, sim.state.value)).isNull()
+        assertThat(profile.command(ClimateAction.CycleSeatCool(Zone.DRIVER), sim.state.value)).isNull()
 
         val levels = (1..4).map { send(ClimateAction.CycleSeatHeat(Zone.DRIVER)); sim.state.value.driverSeatHeat }
         assertThat(levels).containsExactly(3, 1, 0, 3).inOrder()
-        send(ClimateAction.CycleSeatCool(Zone.DRIVER))
-        assertThat(sim.state.value.driverSeatHeat).isEqualTo(0)
-        assertThat(sim.state.value.driverSeatCool).isEqualTo(3)
+        assertThat(profile.command(ClimateAction.CycleSeatHeat(Zone.DRIVER), sim.state.value)!!.code)
+            .isEqualTo(FordF150Profile.CMD_CODE)
     }
 
     @Test

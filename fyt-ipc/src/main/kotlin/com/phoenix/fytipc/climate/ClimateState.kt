@@ -86,7 +86,7 @@ data class ClimateState(
     val passengerTemp: Setpoint = Setpoint(),
     /**
      * Outside ambient from the truck OAT sensor ([com.phoenix.fytipc.MainCodes.U_TEMP_OUT] on MAIN).
-     * Encoding verified on WK2; F-150 still UNVERIFIED until captured in the truck.
+     * WK2 stores tenths °C. This truck's status bar stores tenths of the displayed unit, Fahrenheit when bit 28 is set.
      */
     val outsideTemp: Setpoint = Setpoint(),
     val driverSeatHeat: Int? = null,    // 0..3

@@ -120,7 +120,7 @@ class BarUiStateTest {
         assertThat(shown(0, 0, 0)).isEqualTo(AirMode.AUTO)
         assertThat(shown(1, 1, 0)).isEqualTo(AirMode.UNKNOWN)
         assertThat(modeText(AirMode.FACE_FEET)).isEqualTo("FACE+FEET")
-        assertThat(modeText(AirMode.AUTO)).isEqualTo(BarUiState.AUTO_TEXT)
+        assertThat(modeText(AirMode.AUTO)).isEqualTo("MODE")
         assertThat(modeText(AirMode.UNKNOWN)).isEqualTo(BarUiState.UNKNOWN_TEXT)
         assertThat(AirMode.entries.map(::modeText).toSet()).hasSize(AirMode.entries.size)
     }

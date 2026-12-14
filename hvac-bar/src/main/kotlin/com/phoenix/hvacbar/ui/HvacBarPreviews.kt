@@ -24,30 +24,30 @@ private fun SampleBar(
     }
 }
 
-@Preview(name = "All unknown", widthDp = 1200, heightDp = 227)
+@Preview(name = "All unknown", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewAllUnknown() = SampleBar(ClimateState.EMPTY)
 
-@Preview(name = "Typical driving", widthDp = 1200, heightDp = 227)
+@Preview(name = "Typical driving", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewTypical() = SampleBar(BarSamples.typicalDriving)
 
-@Preview(name = "Typical driving, Race Red", widthDp = 1200, heightDp = 227)
+@Preview(name = "Typical driving, Race Red", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewTypicalRaceRed() = SampleBar(BarSamples.typicalDriving, preset = AccentPreset.RACE_RED)
 
-@Preview(name = "AUTO with DUAL", widthDp = 1200, heightDp = 227)
+@Preview(name = "AUTO with DUAL", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewAutoDual() = SampleBar(BarSamples.autoDual)
 
-@Preview(name = "Full AUTO (fan and airflow)", widthDp = 1200, heightDp = 227)
+@Preview(name = "Full AUTO (fan and airflow)", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewFullAuto() = SampleBar(BarSamples.fullAuto)
 
-@Preview(name = "Defrost (front defrost, FEET+DEF)", widthDp = 1200, heightDp = 227)
+@Preview(name = "Defrost (front defrost, FEET+DEF)", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewDefrost() = SampleBar(BarSamples.defrost)
 
-@Preview(name = "Disconnected", widthDp = 1200, heightDp = 227)
+@Preview(name = "Disconnected", widthDp = 768, heightDp = 227)
 @Composable
 private fun PreviewDisconnected() = SampleBar(BarSamples.typicalDriving, ConnectionState.DISCONNECTED)

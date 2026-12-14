@@ -109,8 +109,7 @@ class MockRuntime private constructor(private val context: Context) {
             CanbusCodes.U_EXIST_TEMP_OUT to 1,
             CanbusCodes.U_EXIST_CAR_RADIO to 1,
             CanbusCodes.U_EXIST_AIR_CONTROL to 1,
-            // UNVERIFIED: the PA base-374 id the wiki lists for a 2014 F-150; the 2011 box may differ.
-            Wk2ReferenceProfile.Codes.U_CANBUS_ID to 3015030,
+            Wk2ReferenceProfile.Codes.U_CANBUS_ID to 721349,
         )
         for ((code, v) in flags) {
             // Readiness codes (default U_EXIST_AIR) are owned by the audio simulation's boot delay.
@@ -120,9 +119,9 @@ class MockRuntime private constructor(private val context: Context) {
         if (CanbusCodes.U_EXIST_AIR !in profile.audioReadinessCodes) {
             publish(ModuleUpdate(Modules.CANBUS, CanbusCodes.U_EXIST_AIR, intArrayOf(1)))
         }
-        // MAIN 40 = outside temp: tenths °C offset by 1000 in the low 16 bits, bit 28 valid (wiki/wk2-climate).
-        // 220 tenths = 22.0 °C ≈ 72 °F — a plausible cabin-side ambient for the emulator.
-        publish(ModuleUpdate(Modules.MAIN, 40, intArrayOf(0x10000000 or (1000 + 220))))
+        // MAIN 40 = outside temp, status-bar packing: bit 28 set means Fahrenheit, tenths offset by 1000.
+        // 720 tenths = 72.0 °F.
+        publish(ModuleUpdate(Modules.MAIN, 40, intArrayOf(0x10000000 or (1000 + 720))))
     }
 
     /** Simulated ignition off: everything sleeps and the broadcast tells our apps. */

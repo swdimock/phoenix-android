@@ -3,6 +3,8 @@ package com.phoenix.launcher
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,7 +19,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
-import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.launcher.audio.AudioPathService
 import com.phoenix.launcher.host.AaLaunchExtras
 import com.phoenix.launcher.host.AaHost
@@ -31,6 +32,7 @@ import com.phoenix.launcher.ui.AaPane
 import com.phoenix.launcher.ui.DiagnosticsSection
 import com.phoenix.launcher.ui.DiagnosticsUi
 import com.phoenix.launcher.ui.LauncherScreen
+import com.phoenix.launcher.ui.RadioPane
 import com.phoenix.launcher.ui.SettingsActions
 import com.phoenix.launcher.ui.SettingsScreen
 import com.phoenix.launcher.ui.SplashOverlay
@@ -42,6 +44,8 @@ import com.phoenix.uitheme.LauncherHomeBroadcast
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -56,17 +60,18 @@ class MainActivity : ComponentActivity() {
     private val aaHost: AaHost by lazy {
         PackageAaHost(this, { app.settings.value }, { app.audioPath.state.value.audioReady })
     }
-    private val radio: ExternalApp by lazy { VendorApp(this, RADIO_PACKAGE, VENDOR_PREFIX, listOf("Radio")) }
     private val phone: ExternalApp by lazy { VendorApp(this, PHONE_PACKAGE, VENDOR_PREFIX, listOf("Phone", "Bluetooth")) }
     private val themeRepository by lazy { ThemeRepository(this) }
 
     /** Bumped on every resume so panes re-check which apps are installed. */
     private val resumeTick = mutableIntStateOf(0)
+    private var sourceJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideStockClimateStrip()
         AudioPathService.start(this)
 
         if (savedInstanceState == null) {
@@ -104,8 +109,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        hideStockClimateStrip()
         resumeTick.intValue++
         publishLauncherHome(true)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStockClimateStrip()
+    }
+
+    /** The stock climate strip is the navigation bar and covers the lower Phoenix HVAC rows. */
+    private fun hideStockClimateStrip() {
+        window.insetsController?.let { controller ->
+            controller.hide(WindowInsets.Type.navigationBars())
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
     }
 
     override fun onPause() {
@@ -128,21 +147,32 @@ class MainActivity : ComponentActivity() {
         val profile = app.settings.value.vehicleProfile
         when (mode) {
             LauncherMode.AA -> {
-                if (app.audioPath.state.value.audioReady) sendInBackground(profile.audioSourceSelectCommand, "enter AA")
                 aaHost.launch()
+                sourceJob?.cancel()
+                sourceJob = lifecycleScope.launch {
+                    val switched = if (app.audioPath.state.value.audioReady) {
+                        app.selectAuxIfNeeded(profile.audioSourceSelectCommands, "enter AA")
+                    } else {
+                        false
+                    }
+                    // Selecting AUX can briefly bring the factory source screen forward; return to AA once settled.
+                    if (switched) {
+                        delay(1_200)
+                        aaHost.launch()
+                        delay(1_200)
+                        aaHost.launch()
+                    }
+                }
             }
             LauncherMode.RADIO -> {
-                sendInBackground(profile.audioSourceRadioCommand, "enter Radio")
-                radio.launch()
+                sourceJob?.cancel()
+                sourceJob = lifecycleScope.launch {
+                    app.selectFmRadio(profile.audioSourceRadioCommands, "enter Radio")
+                }
             }
             LauncherMode.PHONE -> phone.launch()
             LauncherMode.SETTINGS -> Unit
         }
-    }
-
-    private fun sendInBackground(command: ModuleCommand?, note: String) {
-        command ?: return
-        app.appScope.launch { app.send(command, note) }
     }
 
     @Composable
@@ -157,14 +187,7 @@ class MainActivity : ComponentActivity() {
                     { aaHost.launch() }, { select(LauncherMode.RADIO) },
                 )
             }
-            LauncherMode.RADIO -> VendorAppPane(
-                title = "Radio",
-                installed = remember(tick) { radio.resolve() != null },
-                openLabel = "Open Radio",
-                onOpen = { radio.launch(); resumeTick.intValue++ },
-                missingNote = "Looked for $RADIO_PACKAGE and any $VENDOR_PREFIX* app labelled \"Radio\". " +
-                    "This is expected on the emulator. The OEM radio is still available from the truck's own controls.",
-            )
+            LauncherMode.RADIO -> RadioPane(onOpen = { enter(LauncherMode.RADIO) })
             LauncherMode.PHONE -> VendorAppPane(
                 title = "Phone",
                 installed = remember(tick) { phone.resolve() != null },
@@ -208,7 +231,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val RADIO_PACKAGE = "com.syu.radio"
         const val PHONE_PACKAGE = "com.syu.bt"
         const val VENDOR_PREFIX = "com.syu."
         const val HVAC_BAR_PACKAGE = "com.phoenix.hvacbar"

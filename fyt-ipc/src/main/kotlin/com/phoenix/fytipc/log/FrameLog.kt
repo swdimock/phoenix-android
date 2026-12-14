@@ -51,11 +51,11 @@ data class FrameLogEntry(
         val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
 
         fun fromUpdate(t: Long, u: ModuleUpdate, note: String? = null) = FrameLogEntry(
-            t, Dir.UP, u.module, u.code, u.ints?.toList(), u.floats?.toList(), u.strings?.toList(), note,
+            t, Dir.UP, u.module, u.code, u.ints?.toList(), u.floats?.toList(), u.strings?.map { it ?: "" }, note,
         )
 
         fun fromCommand(t: Long, c: ModuleCommand, note: String? = null) = FrameLogEntry(
-            t, Dir.CMD, c.module, c.code, c.ints?.toList(), c.floats?.toList(), c.strings?.toList(), note,
+            t, Dir.CMD, c.module, c.code, c.ints?.toList(), c.floats?.toList(), c.strings?.map { it ?: "" }, note,
         )
 
         fun mark(t: Long, note: String) = FrameLogEntry(t, Dir.MARK, note = note)

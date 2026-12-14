@@ -79,7 +79,7 @@ private fun ModeButton(mode: LauncherMode, selected: Boolean, onClick: () -> Uni
         ) {
             Icon(mode.icon, contentDescription = null, modifier = Modifier.size(52.dp))
             Spacer(Modifier.height(8.dp))
-            Text(mode.label.uppercase(), style = MaterialTheme.typography.labelLarge)
+            Text(mode.label.uppercase(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }

@@ -33,6 +33,7 @@ fun HvacBarRoute(repository: ClimateRepository, settings: BarSettings, modifier:
     val celsius by settings.useCelsius.collectAsState()
     val accent by settings.accentPreset.collectAsState()
     val homeActive by settings.launcherHome.collectAsState()
+    val collapsed by settings.collapsed.collectAsState()
     var hint by remember { mutableStateOf<BarHint?>(null) }
     val context = LocalContext.current
     var clock by remember { mutableStateOf(formatClock(context)) }
@@ -63,6 +64,8 @@ fun HvacBarRoute(repository: ClimateRepository, settings: BarSettings, modifier:
             homeActive = homeActive,
             clock = clock,
             hint = hint?.let { stringResource(it.messageRes) },
+            collapsed = collapsed,
+            onToggleCollapsed = { settings.setCollapsed(!collapsed) },
         )
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -200,7 +201,7 @@ internal fun IconToggle(
 
 /**
  * Airflow MODE: cycles through the vehicle's outlets. Never "latched", so it keeps the graphite slab and shows the
- * current outlet as a glyph (seated figure with arrows); AUTO and unknown fall back to text.
+ * current outlet as a glyph (seated figure with arrows); automatic airflow shows MODE, and unknown falls back to text.
  */
 @Composable
 internal fun ModeButton(mode: AirMode, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -267,27 +268,36 @@ internal fun HomeButton(active: Boolean, onClick: () -> Unit, modifier: Modifier
 internal fun StatusReadouts(clock: String, outsideTemp: TempText, modifier: Modifier = Modifier) {
     val palette = PhoenixTheme.palette
     Row(
-        modifier = modifier.fillMaxHeight().padding(start = 12.dp),
+        modifier = modifier.fillMaxHeight().padding(start = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             clock.ifEmpty { BarUiState.UNKNOWN_TEXT },
             color = palette.text,
             fontFamily = DisplayFont,
-            fontSize = 30.sp,
+            fontSize = 24.sp,
             letterSpacing = 1.sp,
             maxLines = 1,
         )
-        Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(palette.accent))
-        Row(verticalAlignment = Alignment.Top) {
-            val known = outsideTemp.value != BarUiState.UNKNOWN_TEXT
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(22.dp)
+                .background(palette.accent),
+        )
+        val known = outsideTemp.value != BarUiState.UNKNOWN_TEXT
+        Row(
+            modifier = Modifier.offset(y = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 outsideTemp.value,
                 color = if (known) palette.text else palette.textUnknown,
                 fontFamily = DisplayFont,
-                fontSize = 28.sp,
+                fontSize = 24.sp,
                 maxLines = 1,
+                modifier = Modifier.alignByBaseline(),
             )
             if (outsideTemp.unit != null) {
                 Text(
@@ -295,7 +305,7 @@ internal fun StatusReadouts(clock: String, outsideTemp: TempText, modifier: Modi
                     color = palette.accent,
                     fontFamily = DisplayFont,
                     fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 3.dp, start = 1.dp),
+                    modifier = Modifier.padding(start = 1.dp).alignByBaseline(),
                 )
             }
         }

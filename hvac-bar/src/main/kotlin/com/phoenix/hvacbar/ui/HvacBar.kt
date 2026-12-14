@@ -2,6 +2,7 @@ package com.phoenix.hvacbar.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,15 +32,16 @@ import com.phoenix.uitheme.PhoenixTheme
 /** Gap between keys, both within a row and between rows. */
 private val RowGap = 6.dp
 
-/** Width of the HOME rail on the left of the bar. */
-private val HomeRailWidth = 88.dp
+/** Width of the HOME rail on the left of the bar, sized for the 768 px truck panel. */
+private val HomeRailWidth = 72.dp
 
 /** Fixed width for the clock + OAT cluster at the right end of the top row. */
-private val StatusWidth = 176.dp
+private val StatusWidth = 148.dp
 
 /**
  * The climate bar: a full-height HOME rail on the left and three rows of climate keys, with the system clock and
- * truck OAT at the right of the top row. Stateless: fills whatever height it is given (227 px in the overlay).
+ * truck OAT at the right of the top row. Stateless: fills whatever height it is given (227 px in the overlay)
+ * across the 768 px truck panel.
  * While [BarUiState.interactive] is false the climate keys are dimmed, labelled, and ignore taps; HOME keeps working.
  */
 @Composable
@@ -51,7 +54,13 @@ fun HvacBar(
     homeActive: Boolean = false,
     clock: String = "",
     hint: String? = null,
+    collapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {},
 ) {
+    if (collapsed) {
+        CollapsedBar(homeActive, onHome, onToggleCollapsed, modifier)
+        return
+    }
     val enabled = state.interactive
     val palette = PhoenixTheme.palette
     Box(modifier.fillMaxSize().background(palette.backgroundRaised)) {
@@ -78,6 +87,44 @@ fun HvacBar(
         }
         val label = if (!enabled) stringResource(R.string.vehicle_link) else hint
         if (label != null) StatusChip(label, Modifier.align(Alignment.TopCenter))
+        Text(
+            "Hide",
+            color = palette.text,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 14.dp, bottom = 6.dp)
+                .background(palette.surface.copy(alpha = 0.92f), PhoenixShapes.Chip)
+                .clickable(onClick = onToggleCollapsed)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun CollapsedBar(
+    homeActive: Boolean,
+    onHome: () -> Unit,
+    onExpand: () -> Unit,
+    modifier: Modifier,
+) {
+    val palette = PhoenixTheme.palette
+    Row(
+        modifier = modifier.fillMaxSize().background(palette.backgroundRaised).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        HomeButton(homeActive, onHome, Modifier.width(HomeRailWidth).fillMaxHeight())
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(PhoenixShapes.Small)
+                .background(palette.inactiveFill)
+                .clickable(onClick = onExpand),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("HVAC", color = palette.text, fontSize = 16.sp)
+        }
     }
 }
 
@@ -110,7 +157,6 @@ private fun AuxRow(state: BarUiState, enabled: Boolean, onControl: (BarControl) 
         IconToggle(HvacGlyphs.FrontDefrost, "front defrost", state.frontDefrost, enabled, { onControl(BarControl.FRONT_DEFROST) }, Modifier.weight(1f), iconSize = 46)
         ModeButton(state.mode, enabled, { onControl(BarControl.MODE) }, Modifier.weight(1f))
         LabelButton("RECIRC", state.recirculate, enabled, { onControl(BarControl.RECIRCULATE) }, Modifier.weight(1f), fontSize = 18)
-        LabelButton("MAX A/C", state.maxAc, enabled, { onControl(BarControl.MAX_AC) }, Modifier.weight(1f), fontSize = 18)
         SeatHeatButton(state.passengerSeatHeat, "passenger seat heat", enabled, { onControl(BarControl.PASSENGER_SEAT_HEAT) }, Modifier.weight(1f), mirrored = true)
     }
 }

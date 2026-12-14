@@ -75,7 +75,7 @@ class AudioPathSimulator(
         val select = profile.audioSourceSelectCommand
         val isSelect = when {
             cmd.module == Modules.RADIO -> true
-            select != null -> cmd == select
+            select != null -> cmd == select || cmd == profile.audioSourceSelectCommands.firstOrNull()
             else -> cmd.module in STAND_IN_MODULES && cmd.code == STAND_IN_SELECT_CODE
         }
         if (cmd == profile.audioSourceRadioCommand) {

@@ -113,6 +113,28 @@ object FytOutsideTemp {
     /** Packed MAIN wire value for [setpoint], or null when unknown. */
     fun encode(setpoint: Setpoint): Int? =
         setpoint.tenthsC?.takeIf { it in TENTHS_MIN..TENTHS_MAX }?.let { VALID_BIT or ((it + OFFSET) and 0xFFFF) }
+
+    /**
+     * Status-bar packing used by `com.syu.view.OutTempView` on this unit.
+     * Bits 30..31 select HIGH / LOW / blank; 0 is a normal reading.
+     * Bit 28 set means the number is Fahrenheit, otherwise Celsius.
+     * The low field is tenths of that unit, offset by [OFFSET].
+     * The truck value `0x10000532` is 33.0 °F, matching the status bar.
+     */
+    fun decodeStatusBar(raw: Int): Setpoint {
+        if (raw == 0) return Setpoint()
+        if ((raw ushr 30) and 0x3 != 0) return Setpoint()
+        val tenths = (raw and 0x0FFFFFFF) - OFFSET
+        val fahrenheit = (raw ushr 28) and 1 == 1
+        return if (fahrenheit) {
+            val tenthsF = tenths
+            if (tenthsF !in -600..1600) return Setpoint()
+            Setpoint(tenthsC = Math.round((tenthsF / 10.0 - 32.0) * 50.0 / 9.0).toInt())
+        } else {
+            if (tenths !in TENTHS_MIN..TENTHS_MAX) return Setpoint()
+            Setpoint(tenthsC = tenths)
+        }
+    }
 }
 
 object FytAirflow {

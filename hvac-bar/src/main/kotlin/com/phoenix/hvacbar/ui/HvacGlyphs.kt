@@ -84,34 +84,23 @@ internal object HvacGlyphs {
     private val Defrost by lazy { airflowGlyph("air_defrost", face = false, feet = false, windshield = true) }
 
     private fun airflowGlyph(name: String, face: Boolean, feet: Boolean, windshield: Boolean): ImageVector = glyph(name) {
-        // Head: filled disc, big enough to read as a person at 40 px.
+        // Head on the right, figure facing left, matching the stock climate strip.
         fill {
-            moveTo(7.5f, 9.5f)
-            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 19.5f, y1 = 9.5f)
-            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 7.5f, y1 = 9.5f)
+            moveTo(30.5f, 8.5f)
+            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 42.5f, y1 = 8.5f)
+            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 30.5f, y1 = 8.5f)
             close()
         }
-        // Torso, thigh and shin, in profile facing right; heavier than the arrows so the figure leads.
         stroke(width = STROKE + 1.2f) {
-            moveTo(13.5f, 17f)
-            lineTo(12.5f, 31f)
-            lineTo(27f, 31f)
-            lineTo(27f, 43f)
+            moveTo(34.5f, 16f)
+            lineTo(32.5f, 29f)
+            lineTo(18f, 29f)
+            lineTo(15f, 42f)
         }
-        if (face) arrow(fromX = 45f, toX = 27f, y = 9.5f)
-        if (feet) arrow(fromX = 45f, toX = 34f, y = 43f)
-        if (windshield) {
-            // Rising arrow from the figure's chest toward the glass (up and forward).
-            stroke(width = STROKE - 0.4f) {
-                moveTo(25f, 26f)
-                lineTo(39f, 9f)
-            }
-            stroke(width = STROKE - 0.4f) {
-                moveTo(31.5f, 10f)
-                lineTo(39f, 9f)
-                lineTo(38.5f, 17f)
-            }
-        }
+        // Panel air is drawn toward the knees, as on the stock bar.
+        if (face) arrow(fromX = 3f, toX = 19f, y = 33f)
+        if (feet) arrow(fromX = 3f, toX = 12f, y = 42f)
+        if (windshield) arrow(fromX = 3f, toX = 27f, y = 11f)
     }
 
     /** Horizontal arrow from [fromX] to [toX] at [y], chevron at [toX]. */

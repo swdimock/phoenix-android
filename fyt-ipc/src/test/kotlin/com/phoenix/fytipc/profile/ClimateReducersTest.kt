@@ -159,12 +159,30 @@ class ClimateReducersTest {
 
     @Test
     fun `outside ambient comes from MAIN U_TEMP_OUT`() {
-        assertThat(profile.climateSubscriptions[Modules.MAIN]).containsExactly(MainCodes.U_TEMP_OUT)
+        assertThat(Wk2ReferenceProfile.climateSubscriptions[Modules.MAIN]).containsExactly(MainCodes.U_TEMP_OUT)
         val packed = FytOutsideTemp.encode(Setpoint(tenthsC = 220))!!
-        val s = fold(up(MainCodes.U_TEMP_OUT, packed, module = Modules.MAIN))
+        val s = Wk2ReferenceProfile.reduce(
+            ClimateState.EMPTY,
+            up(MainCodes.U_TEMP_OUT, packed, module = Modules.MAIN),
+        )
         assertThat(s.outsideTemp.tenthsC).isEqualTo(220)
         assertThat(s.outsideTemp.displayF()).isEqualTo("72")
-        assertThat(fold(up(MainCodes.U_TEMP_OUT, 0, module = Modules.MAIN)).outsideTemp.isKnown).isFalse()
+        assertThat(
+            Wk2ReferenceProfile.reduce(ClimateState.EMPTY, up(MainCodes.U_TEMP_OUT, 0, module = Modules.MAIN))
+                .outsideTemp.isKnown,
+        ).isFalse()
         assertThat(FytOutsideTemp.decode(FytOutsideTemp.VALID_BIT or 50).isKnown).isFalse() // below OFFSET sanity
+    }
+
+    @Test
+    fun `F-150 outside ambient matches the status bar and ignores volume`() {
+        assertThat(FordF150Profile.climateSubscriptions[Modules.MAIN]).containsExactly(MainCodes.U_TEMP_OUT)
+        val ambient = fold(up(MainCodes.U_TEMP_OUT, 268436786, module = Modules.MAIN))
+        assertThat(ambient.outsideTemp.displayF()).isEqualTo("33")
+        assertThat(fold(up(MainCodes.U_TEMP_OUT, 0, module = Modules.MAIN)).outsideTemp.isKnown).isFalse()
+        val before = fold(up(Codes.U_AIR_TEMP_LEFT, 70))
+        assertThat(before.driverTemp.displayF()).isEqualTo("70")
+        assertThat(profile.reduce(before, up(FordF150Profile.VOLUME, 4))).isSameInstanceAs(before)
+        assertThat(profile.reduce(before, up(FordF150Profile.VOLUME, 0))).isSameInstanceAs(before)
     }
 }

@@ -24,6 +24,8 @@ class AudioPathStateMachineTest {
 
     private class TestProfile(override val audioSourceSelectCommand: ModuleCommand?) : VehicleProfile by Wk2ReferenceProfile {
         override val id = "test"
+        override val audioSourceSelectCommands: List<ModuleCommand>
+            get() = listOfNotNull(audioSourceSelectCommand)
         override val audioReadinessCodes = setOf(CanbusCodes.U_EXIST_AIR)
         override fun isAudioPathReadySignal(update: ModuleUpdate) =
             update.code == CanbusCodes.U_EXIST_AIR && update.int0 == 1
@@ -167,6 +169,24 @@ class AudioPathStateMachineTest {
         runCurrent()
         assertThat(h.machine.state.value).isEqualTo(AudioPathState.WAITING)
         assertThat(h.transitions).containsExactly(AudioPathState.SELECTING, AudioPathState.WAITING).inOrder()
+    }
+
+    @Test
+    fun selectSequence_sendsPressThenRelease() = runTest {
+        val press = ModuleCommand(Modules.CANBUS, 2, intArrayOf(11, 1))
+        val release = ModuleCommand(Modules.CANBUS, 2, intArrayOf(11, 0))
+        val profile = object : VehicleProfile by TestProfile(press) {
+            override val audioSourceSelectCommands = listOf(press, release)
+        }
+        val h = Harness(this, profile = profile)
+        h.machine.start()
+        runCurrent()
+        h.signals.emit(ready())
+        runCurrent()
+        assertThat(h.sent).containsExactly(press)
+        advanceTimeBy(AudioPathStateMachine.SOURCE_BUTTON_HOLD_MS)
+        runCurrent()
+        assertThat(h.sent).containsExactly(press, release).inOrder()
     }
 
     @Test

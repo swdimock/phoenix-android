@@ -72,6 +72,26 @@ class FrameLogTest {
     }
 
     @Test
+    fun `null strings from the vendor do not crash encoding`() {
+        @Suppress("UNCHECKED_CAST")
+        val strings = arrayOf("ok", null) as Array<String>
+        val update = ModuleUpdate(7, 1, strings = strings)
+        val line = FrameLogEntry.encodeLine(FrameLogEntry.fromUpdate(1, update))
+        assertThat(line).contains("ok")
+    }
+
+    @Test
+    fun `truck survey covers raw frames and the vehicle modules`() {
+        val subs = FrameRecorder.truckSurveySubscriptions()
+        assertThat(subs[com.phoenix.fytipc.Modules.CANBUS]).contains(1019)
+        assertThat(subs[com.phoenix.fytipc.Modules.CANBUS]).contains(10)
+        assertThat(subs[com.phoenix.fytipc.Modules.STEER]).contains(1)
+        assertThat(subs[com.phoenix.fytipc.Modules.RADIO]).contains(1)
+        assertThat(subs[com.phoenix.fytipc.Modules.SOUND]).contains(1)
+        assertThat(subs[com.phoenix.fytipc.Modules.MAIN]).contains(40)
+    }
+
+    @Test
     fun `replayer updates yields only up entries`() = runTest {
         val updates = FrameLogReplayer.fromText(sample, speed = 100.0).updates().toList()
         assertThat(updates.map { it.code }).containsExactly(27, 1019).inOrder()

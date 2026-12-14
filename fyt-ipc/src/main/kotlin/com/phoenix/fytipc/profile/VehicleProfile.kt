@@ -54,6 +54,27 @@ interface VehicleProfile {
 
     /** Command that switches the OEM audio path back to the OEM radio/SXM. Null if not yet known. */
     val audioSourceRadioCommand: ModuleCommand?
+
+    /**
+     * Full AUX select sequence. Defaults to [audioSourceSelectCommand]. The F-150 SYNC button sends a
+     * press and then a release, so that profile returns both.
+     */
+    val audioSourceSelectCommands: List<ModuleCommand>
+        get() = listOfNotNull(audioSourceSelectCommand)
+
+    /**
+     * Full radio select sequence. Defaults to [audioSourceRadioCommand]. The F-150 AM/FM button sends a
+     * press and then a release, so that profile returns both.
+     */
+    val audioSourceRadioCommands: List<ModuleCommand>
+        get() = listOfNotNull(audioSourceRadioCommand)
+
+    /**
+     * SYNC power press and release. Empty when the profile has no recorded power button.
+     * While the factory screen is OFF, source buttons do not change the path.
+     */
+    val audioSourcePowerCommands: List<ModuleCommand>
+        get() = emptyList()
 }
 
 /** Registry so apps can pick a profile by id from settings. */

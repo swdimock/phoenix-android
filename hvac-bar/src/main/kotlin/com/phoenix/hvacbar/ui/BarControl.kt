@@ -5,8 +5,8 @@ import com.phoenix.fytipc.climate.Zone
 
 /**
  * Every climate control on the bar and the [ClimateAction] it issues. Seat ventilation and rear defrost are
- * deliberately absent: the truck has heated seats only and no rear-window defroster. (The HOME button is not a
- * climate control and lives in [HvacBar] directly.)
+ * deliberately absent: the truck has heated seats only and no rear-window defroster. MAX A/C is absent because
+ * this truck has no MAX A/C command. (The HOME button is not a climate control and lives in [HvacBar] directly.)
  */
 enum class BarControl(val action: ClimateAction) {
     // Row 1

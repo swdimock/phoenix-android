@@ -38,6 +38,8 @@ class ClimateRepository(
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
     private val debouncer: TapDebouncer = TapDebouncer(),
     private val retryDelayMs: Long = 2_000L,
+    /** Enabled after the 2026-12-12 truck check: driver temp up moved codes 27 and 28 from 70 to 71, and down restored 70. */
+    private val writesEnabled: Boolean = true,
 ) {
     private val _state = MutableStateFlow(ClimateState.EMPTY)
     val state: StateFlow<ClimateState> = _state.asStateFlow()
@@ -79,6 +81,7 @@ class ClimateRepository(
     /** Translates [action] through the profile and sends it. Ignored while not connected. */
     fun send(action: ClimateAction): SendResult {
         if (connection.value != ConnectionState.CONNECTED) return SendResult.IGNORED_DISCONNECTED
+        if (!writesEnabled) return SendResult.WRITES_DISABLED
         if (!debouncer.accept(action, clock())) return SendResult.DEBOUNCED
         val command = profile.command(action, _state.value)
         if (command == null) {
@@ -99,7 +102,7 @@ class ClimateRepository(
     }
 
     /** Outcome of [send]; mostly useful for tests and logging. */
-    enum class SendResult { SENT, DEBOUNCED, UNSUPPORTED, IGNORED_DISCONNECTED }
+    enum class SendResult { SENT, DEBOUNCED, UNSUPPORTED, IGNORED_DISCONNECTED, WRITES_DISABLED }
 
     private companion object {
         const val TAG = "HvacBarRepo"
