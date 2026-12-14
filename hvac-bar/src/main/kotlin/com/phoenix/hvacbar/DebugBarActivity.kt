@@ -16,12 +16,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
-import com.phoenix.hvacbar.overlay.BarGeometry
 import com.phoenix.hvacbar.ui.BarSamples
 import com.phoenix.hvacbar.ui.BarTheme
 import com.phoenix.hvacbar.ui.HvacBar
 import com.phoenix.hvacbar.ui.HvacBarRoute
 import com.phoenix.hvacbar.ui.barUiState
+import com.phoenix.uitheme.HVAC_BAR_HEIGHT_PX
 
 /**
  * Full-screen host for the bar, for emulator screenshots without the overlay permission.
@@ -35,7 +35,7 @@ class DebugBarActivity : ComponentActivity() {
         val sample = intent.getStringExtra(EXTRA_SAMPLE)?.let { BarSamples.byName[it] }
         val app = barApp
         setContent {
-            val barHeight = with(LocalDensity.current) { BarGeometry.HEIGHT_PX.toDp() }
+            val barHeight = with(LocalDensity.current) { HVAC_BAR_HEIGHT_PX.toDp() }
             val barModifier = Modifier.fillMaxWidth().height(barHeight)
             Box(Modifier.fillMaxSize().background(Color(0xFF202530))) {
                 Text(
@@ -53,7 +53,6 @@ class DebugBarActivity : ComponentActivity() {
                                 onToggleUnits = {},
                                 onHome = {},
                                 modifier = barModifier,
-                                clock = "3:04",
                                 homeActive = true,
                             )
                         }

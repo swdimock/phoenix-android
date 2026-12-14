@@ -1,6 +1,7 @@
 package com.phoenix.launcher
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -8,6 +9,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -19,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.phoenix.launcher.audio.AudioPathService
 import com.phoenix.launcher.host.AaLaunchExtras
@@ -30,15 +33,14 @@ import com.phoenix.launcher.host.VendorApp
 import com.phoenix.launcher.mode.LauncherMode
 import com.phoenix.launcher.mode.LauncherViewModel
 import com.phoenix.launcher.settings.AaTransport
-import com.phoenix.launcher.ui.AaPane
+import com.phoenix.launcher.settings.LauncherSettings
+import com.phoenix.launcher.ui.Dashboard
 import com.phoenix.launcher.ui.DiagnosticsSection
 import com.phoenix.launcher.ui.DiagnosticsUi
 import com.phoenix.launcher.ui.LauncherScreen
-import com.phoenix.launcher.ui.RadioPane
 import com.phoenix.launcher.ui.SettingsActions
 import com.phoenix.launcher.ui.SettingsScreen
 import com.phoenix.launcher.ui.SplashOverlay
-import com.phoenix.launcher.ui.VendorAppPane
 import com.phoenix.launcher.ui.theme.LauncherTheme
 import com.phoenix.launcher.ui.theme.ThemeRepository
 import com.phoenix.uitheme.AccentPreset
@@ -65,12 +67,14 @@ class MainActivity : ComponentActivity() {
     private val phone: ExternalApp by lazy { VendorApp(this, PHONE_PACKAGE, VENDOR_PREFIX, listOf("Phone", "Bluetooth")) }
     private val themeRepository by lazy { ThemeRepository(this) }
 
-    /** Bumped on every resume so panes re-check which apps are installed. */
+    /** Recheck the installed HVAC version after returning from the updater. */
     private val resumeTick = mutableIntStateOf(0)
     private var sourceJob: Job? = null
+    private var restoreProjection = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // The header is always graphite, even when Android is using its light theme.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideStockClimateStrip()
@@ -80,7 +84,11 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val bootMode = viewModel.mode.filterNotNull().first()
                 // AA waits for the audio path (ready or timed out) below; other modes open right away.
-                if (bootMode == LauncherMode.AA) app.aaAutoLaunch.arm() else enter(bootMode)
+                if (bootMode == LauncherMode.AA) {
+                    app.aaAutoLaunch.arm()
+                } else {
+                    enter(bootMode)
+                }
             }
         }
         lifecycleScope.launch {
@@ -99,14 +107,29 @@ class MainActivity : ComponentActivity() {
             val preset by themeRepository.preset.collectAsState(initial = AccentPreset.DEFAULT)
             LauncherTheme(preset) {
                 val mode by viewModel.mode.collectAsState()
+                val panel by viewModel.panel.collectAsState()
                 val audio by app.audioPath.state.collectAsState()
                 val connection by app.toolkit.connectionState.collectAsState()
                 Box(Modifier.fillMaxSize()) {
-                    LauncherScreen(mode, audio, connection, onSelectMode = ::select) { Pane(it) }
+                    LauncherScreen(
+                        panel, audio, connection, onSelectMode = ::select, onHome = ::showHome,
+                        home = { Home(mode, it) }, settings = { SettingsPane() },
+                    )
                     SplashOverlay(show = coldStart)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) showHome()
+    }
+
+    private fun showHome() {
+        app.aaAutoLaunch.cancel()
+        restoreProjection = false
+        viewModel.showPanel(null)
     }
 
     override fun onResume() {
@@ -143,16 +166,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun select(mode: LauncherMode) {
-        viewModel.selectMode(mode)
+        app.aaAutoLaunch.cancel()
         enter(mode)
     }
 
     /** Side effects of entering [mode]: audio source commands and launching the external app. */
     private fun enter(mode: LauncherMode) {
         val profile = app.settings.value.vehicleProfile
+        restoreProjection = false
         when (mode) {
             LauncherMode.AA -> {
-                aaHost.launch()
+                if (!aaHost.launch()) return viewModel.showPanel(mode)
+                restoreProjection = true
                 sourceJob?.cancel()
                 sourceJob = lifecycleScope.launch {
                     val switched = if (app.audioPath.state.value.audioReady) {
@@ -162,47 +187,39 @@ class MainActivity : ComponentActivity() {
                     }
                     // Selecting AUX can briefly bring the factory source screen forward; return to AA once settled.
                     if (switched) {
-                        delay(1_200)
-                        aaHost.launch()
-                        delay(1_200)
-                        aaHost.launch()
+                        repeat(2) {
+                            delay(1_200)
+                            if (!restoreProjection) return@launch
+                            aaHost.launch()
+                        }
                     }
                 }
             }
             LauncherMode.RADIO -> {
+                if (profile.audioSourceRadioCommands.isEmpty()) return viewModel.showPanel(mode)
                 sourceJob?.cancel()
                 sourceJob = lifecycleScope.launch {
                     app.selectFmRadio(profile.audioSourceRadioCommands, "enter Radio")
                 }
             }
-            LauncherMode.PHONE -> phone.launch()
-            LauncherMode.SETTINGS -> Unit
+            LauncherMode.PHONE -> if (!phone.launch()) return viewModel.showPanel(mode)
+            LauncherMode.SETTINGS -> return viewModel.showPanel(mode)
         }
+        viewModel.selectMode(mode)
     }
 
     @Composable
-    private fun Pane(mode: LauncherMode) {
-        val tick = resumeTick.intValue
-        when (mode) {
-            LauncherMode.AA -> {
-                val settings by app.settings.collectAsState()
-                val installed = remember(tick, settings.aaReceiverPackage) { aaHost.isInstalled() }
-                AaPane(
-                    installed, settings.aaReceiverPackage, AaLaunchExtras.describe(settings),
-                    { aaHost.launch() }, { select(LauncherMode.RADIO) },
-                )
-            }
-            LauncherMode.RADIO -> RadioPane(onOpen = { enter(LauncherMode.RADIO) })
-            LauncherMode.PHONE -> VendorAppPane(
-                title = "Phone",
-                installed = remember(tick) { phone.resolve() != null },
-                openLabel = "Open Phone",
-                onOpen = { phone.launch(); resumeTick.intValue++ },
-                missingNote = "Looked for $PHONE_PACKAGE and any $VENDOR_PREFIX* app labelled \"Phone\" or \"Bluetooth\". " +
-                    "This is expected on the emulator. Phone calls also work through Android Auto.",
-            )
-            LauncherMode.SETTINGS -> SettingsPane()
-        }
+    private fun Home(mode: LauncherMode?, modifier: Modifier) {
+        val dashboard by app.dashboard.collectAsStateWithLifecycle()
+        val tripStart by app.tripStart.collectAsStateWithLifecycle()
+        val projecting by app.projecting.collectAsStateWithLifecycle()
+        val settings by app.settings.collectAsStateWithLifecycle()
+        val receiverActive = projecting && settings.aaReceiverPackage == LauncherSettings.DEFAULT_AA_RECEIVER_PACKAGE
+        Dashboard(
+            dashboard, tripStart, receiverActive, mode, onSelect = ::select,
+            onMedia = { if (app.projecting.value) it.send(this) },
+            modifier = modifier,
+        )
     }
 
     @Composable
@@ -214,6 +231,8 @@ class MainActivity : ComponentActivity() {
             val ui = DiagnosticsUi(
                 connection = app.toolkit.connectionState.collectAsState().value,
                 audioPath = app.audioPath.state.collectAsState().value,
+                receiver = settings.aaReceiverPackage,
+                transport = AaLaunchExtras.describe(settings),
                 mockAudioPathReady = app.diagnostics.mockAudioPathReady.collectAsState().value,
                 mockAudible = app.diagnostics.mockAudible.collectAsState().value,
                 recentUpdates = app.diagnostics.recentUpdates.collectAsState().value,

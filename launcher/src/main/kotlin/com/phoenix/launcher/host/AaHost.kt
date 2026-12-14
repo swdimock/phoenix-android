@@ -1,9 +1,24 @@
 package com.phoenix.launcher.host
 
 import android.content.Context
+import android.content.Intent
 import com.phoenix.launcher.audio.AudioPathBroadcasts
 import com.phoenix.launcher.settings.AaTransport
 import com.phoenix.launcher.settings.LauncherSettings
+import com.phoenix.uitheme.HVAC_BAR_HEIGHT_PX
+
+/** Open Headunit's RemoteControlReceiver forwards these to the connected phone. */
+enum class ProjectionCommand(private val command: String) {
+    PREVIOUS("previous"), PLAY_PAUSE("playpause"), NEXT("next");
+
+    fun send(context: Context) {
+        context.sendBroadcast(
+            Intent("com.syu.ms.action.external_command")
+                .setPackage(LauncherSettings.DEFAULT_AA_RECEIVER_PACKAGE)
+                .putExtra("command", command),
+        )
+    }
+}
 
 /** Hosts the external Android Auto receiver app. */
 interface AaHost {
@@ -61,9 +76,6 @@ object AaLaunchExtras {
     /** Whether the receiver should draw its own floating HOME button over the projection. */
     const val EXTRA_HOME_BUTTON = "phoenix.home_button"
 
-    /** Height of the hvac-bar overlay pinned to the bottom of the screen (hvac-bar `BarGeometry.HEIGHT_PX`). */
-    const val HVAC_BAR_HEIGHT_PX = 227
-
     /**
      * Density confirmed on the truck panel. The receiver otherwise announces a smaller automatic
      * value, which draws Android Auto icons too small to use while driving.
@@ -82,7 +94,7 @@ object AaLaunchExtras {
         put(EXTRA_HOME_BUTTON, false)
     }
 
-    /** "TCP 127.0.0.1:5277" or "USB", for the AA pane. */
+    /** "TCP 127.0.0.1:5277" or "USB", for Diagnostics. */
     fun describe(settings: LauncherSettings): String = when (settings.aaTransport) {
         AaTransport.TCP -> "TCP ${settings.aaTcpHost}:${settings.aaTcpPort}"
         AaTransport.USB -> "USB"

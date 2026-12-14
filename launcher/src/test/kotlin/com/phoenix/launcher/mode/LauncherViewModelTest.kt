@@ -56,6 +56,31 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun settingsAndFailedLaunchesDoNotReplaceTheSelectedSource() = runTest {
+        val handle = SavedStateHandle()
+        val repo = FakeRepository()
+        val vm = LauncherViewModel(repo, handle)
+        vm.selectMode(LauncherMode.RADIO)
+        vm.showPanel(LauncherMode.PHONE)
+        vm.showPanel(LauncherMode.SETTINGS)
+        val restored = LauncherViewModel(repo, handle)
+        assertThat(restored.panel.value).isEqualTo(LauncherMode.SETTINGS)
+        restored.showPanel(null)
+        assertThat(restored.mode.value).isEqualTo(LauncherMode.RADIO)
+        assertThat(restored.panel.value).isNull()
+        assertThat(repo.settings.value.defaultMode).isEqualTo(LauncherMode.AA)
+    }
+
+    @Test
+    fun successfulRetryDismissesRecoveryPanel() = runTest {
+        val vm = LauncherViewModel(FakeRepository(), SavedStateHandle())
+        vm.showPanel(LauncherMode.PHONE)
+        vm.selectMode(LauncherMode.PHONE)
+        assertThat(vm.panel.value).isNull()
+        assertThat(vm.mode.value).isEqualTo(LauncherMode.PHONE)
+    }
+
+    @Test
     fun setDefaultMode_survivesProcessDeath() = runTest {
         val repo = FakeRepository()
         LauncherViewModel(repo, SavedStateHandle()).setDefaultMode(LauncherMode.SETTINGS)

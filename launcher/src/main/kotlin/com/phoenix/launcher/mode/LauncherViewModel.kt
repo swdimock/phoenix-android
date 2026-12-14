@@ -20,9 +20,8 @@ import kotlinx.coroutines.launch
 /**
  * Holds the current [LauncherMode] and exposes settings edits.
  *
- * The current mode lives in [SavedStateHandle] (survives activity recreation); a fresh process starts in the
- * persisted [LauncherSettings.defaultMode]. [mode] is null until that default has been read, so the UI never
- * flashes the wrong pane.
+ * [mode] tracks the selected source independently of the settings or recovery screen [panel].
+ * Returning to the grid must not launch a source or change the next startup preference.
  */
 class LauncherViewModel(
     private val repository: SettingsRepository,
@@ -36,6 +35,9 @@ class LauncherViewModel(
         .map(LauncherMode::parse)
         .stateIn(viewModelScope, SharingStarted.Eagerly, LauncherMode.parse(savedState[KEY_MODE]))
 
+    /** Null for Home, SETTINGS for configuration, or the destination that couldn't be opened. */
+    val panel = savedState.getStateFlow<LauncherMode?>(KEY_PANEL, null)
+
     init {
         if (savedState.get<String>(KEY_MODE) == null) {
             viewModelScope.launch {
@@ -47,6 +49,11 @@ class LauncherViewModel(
 
     fun selectMode(mode: LauncherMode) {
         savedState[KEY_MODE] = mode.name
+        showPanel(null)
+    }
+
+    fun showPanel(panel: LauncherMode?) {
+        savedState[KEY_PANEL] = panel
     }
 
     fun setDefaultMode(mode: LauncherMode) = edit { it.copy(defaultMode = mode) }
@@ -70,6 +77,7 @@ class LauncherViewModel(
 
     companion object {
         const val KEY_MODE = "mode"
+        private const val KEY_PANEL = "panel"
 
         fun factory(repository: SettingsRepository): ViewModelProvider.Factory = viewModelFactory {
             initializer { LauncherViewModel(repository, createSavedStateHandle()) }

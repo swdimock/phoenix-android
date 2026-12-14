@@ -1,6 +1,5 @@
 package com.phoenix.launcher.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -44,32 +42,26 @@ fun ThemeSettingsSection() {
                 Swatch(preset, preset == selected, { scope.launch { repository.setPreset(preset) } }, Modifier.weight(1f))
             }
         }
-        Hint("Accent colour for the launcher and the climate bar.")
+        Hint("Accent colour for the launcher and climate controls.")
     }
 }
 
 @Composable
 private fun Swatch(preset: AccentPreset, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val palette = PhoenixTheme.palette
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = PhoenixShapes.Medium,
-        color = palette.surface,
-        border = if (selected) BorderStroke(3.dp, palette.text) else BorderStroke(1.dp, palette.outline),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    GraphiteButton(onClick, modifier, active = selected, shape = PhoenixShapes.Small) {
+        Column(Modifier.padding(10.dp, 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
+                    .height(52.dp)
                     .background(Brush.verticalGradient(listOf(preset.fillTop, preset.fillBottom)), PhoenixShapes.Small),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = preset.onAccent, modifier = Modifier.size(40.dp))
             }
             Text(
-                preset.displayName,
+                preset.displayName.substringBefore(" / "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (selected) palette.text else palette.textMuted,
                 textAlign = TextAlign.Center,

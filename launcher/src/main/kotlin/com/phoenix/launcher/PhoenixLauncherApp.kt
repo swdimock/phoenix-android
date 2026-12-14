@@ -8,10 +8,13 @@ import android.content.IntentFilter
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.phoenix.fytipc.CanbusCodes
 import com.phoenix.fytipc.ConnectionState
 import com.phoenix.fytipc.FytToolkit
+import com.phoenix.fytipc.MainCodes
 import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.fytipc.Modules
+import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.launcher.host.AaAutoLaunchGate
 import com.phoenix.launcher.host.HvacBarEnsureGate
 import com.phoenix.launcher.host.HvacBarStarter
@@ -27,18 +30,23 @@ import com.phoenix.launcher.update.GithubReleasesUpdater
 import com.phoenix.launcher.update.SelfUpdater
 import com.phoenix.launcher.update.UpdateAsset
 import com.phoenix.launcher.vehicle.CaptureRecorder
+import com.phoenix.launcher.vehicle.DashboardState
 import com.phoenix.launcher.vehicle.UnavailableToolkit
 import com.phoenix.launcher.vehicle.VehicleDiagnostics
+import com.phoenix.launcher.vehicle.retryForever
 import com.phoenix.launcher.vehicle.trySend
 import com.phoenix.launcher.vehicle.updatesOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -114,25 +122,32 @@ class PhoenixLauncherApp : Application() {
         )
         registerSystemEvents()
         restartAudioPathOnRebind()
-        observeFactorySource()
+        observeDashboard()
         HvacBarStarter.requestShow(this, "app start")
     }
 
-    @Volatile private var sourceName: String = ""
-    @Volatile private var displayText: String = ""
+    private val _dashboard = MutableStateFlow(DashboardState())
+    val dashboard = _dashboard.asStateFlow()
+    private val sourceName get() = dashboard.value.source
+    private val displayText get() = dashboard.value.display
 
-    private fun observeFactorySource() {
+    // Cold start may happen after the ignition broadcast. Use launcher startup until the next ACC cycle.
+    private val _tripStart = MutableStateFlow<Long?>(SystemClock.elapsedRealtime())
+    val tripStart = _tripStart.asStateFlow()
+    private val _projecting = MutableStateFlow(false)
+    val projecting = _projecting.asStateFlow()
+
+    private fun observeDashboard() {
         appScope.launch {
-            toolkit.module(Modules.CANBUS)
-                .updates(SOURCE_NAME_CODE)
-                .retryWhen { _, _ -> delay(2_000); true }
-                .collect { update -> sourceName = update.strings?.firstOrNull()?.trim().orEmpty() }
-        }
-        appScope.launch {
-            toolkit.module(Modules.CANBUS)
-                .updates(DISPLAY_TEXT_CODE)
-                .retryWhen { _, _ -> delay(2_000); true }
-                .collect { update -> displayText = update.strings?.firstOrNull()?.trim().orEmpty() }
+            merge(
+                toolkit.updatesOf(
+                    Modules.CANBUS, FordF150Profile.SOURCE_NAME, FordF150Profile.DISPLAY_TEXT,
+                    FordF150Profile.VOLUME, CanbusCodes.U_GPS_ANGLE,
+                ).retryForever(2_000),
+                toolkit.updatesOf(Modules.MAIN, MainCodes.U_TEMP_OUT).retryForever(2_000),
+            ).collect { event ->
+                _dashboard.update { it.receive(event, settings.value.vehicleProfile) }
+            }
         }
     }
 
@@ -210,11 +225,16 @@ class PhoenixLauncherApp : Application() {
                 audioPath.start()
             }
             AudioPathBroadcasts.isAccOn(action) -> {
+                _tripStart.value = SystemClock.elapsedRealtime()
                 hvacBarEnsure.arm()
                 HvacBarStarter.requestShow(this, "acc on")
                 scheduleWakeSelect()
             }
             action == Intent.ACTION_SCREEN_OFF || AudioPathBroadcasts.isAccOff(action) -> {
+                if (AudioPathBroadcasts.isAccOff(action)) {
+                    _tripStart.value = null
+                    _projecting.value = false
+                }
                 hvacBarEnsure.arm()
                 wakeJob?.cancel()
                 wakeLaunchJob?.cancel()
@@ -264,6 +284,17 @@ class PhoenixLauncherApp : Application() {
             }
         }
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+
+        // Open Headunit's session-state broadcast is advisory. Only a user tap issues a media command.
+        val projection = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                _projecting.value = intent.getStringExtra("state") == "projecting"
+            }
+        }
+        ContextCompat.registerReceiver(
+            this, projection, IntentFilter("${LauncherSettings.DEFAULT_AA_RECEIVER_PACKAGE}.SESSION_STATE"),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
     }
 
     /** ARCHITECTURE.md: Ready -> Waiting when com.syu.ms rebinds. */
@@ -281,6 +312,7 @@ class PhoenixLauncherApp : Application() {
                     lost = false
                 } else if (everConnected) {
                     lost = true
+                    _dashboard.value = DashboardState()
                 }
             }
         }
@@ -305,8 +337,6 @@ class PhoenixLauncherApp : Application() {
          */
         const val WAKE_AA_LAUNCH_DELAY_MS = 16_000L
 
-        private const val SOURCE_NAME_CODE = 129
-        private const val DISPLAY_TEXT_CODE = 142
         private const val MAX_FM_PRESSES = 3
         private const val SOURCE_CHANGE_TIMEOUT_MS = 1_500L
         private const val AFTER_CHANGE_SETTLE_MS = 250L

@@ -12,6 +12,7 @@ import com.phoenix.fytipc.Modules
 import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.fytipc.steer.SteeringWheelKey
 import com.phoenix.hvacbar.barApp
+import com.phoenix.uitheme.HVAC_BAR_HEIGHT_PX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -237,7 +238,7 @@ class SteeringMediaRouter(
         }
         val intent = context.packageManager.getLaunchIntentForPackage(AA_PACKAGE) ?: return
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        intent.putExtra("phoenix.inset_bottom", 227)
+        intent.putExtra("phoenix.inset_bottom", HVAC_BAR_HEIGHT_PX)
         intent.putExtra("phoenix.dpi", 320)
         intent.putExtra("phoenix.home_button", false)
         try {

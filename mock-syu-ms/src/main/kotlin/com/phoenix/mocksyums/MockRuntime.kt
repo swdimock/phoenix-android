@@ -12,6 +12,7 @@ import com.phoenix.fytipc.Modules
 import com.phoenix.fytipc.log.FrameLogEntry
 import com.phoenix.fytipc.log.FrameLogReplayer
 import com.phoenix.fytipc.profile.ClimateCodec
+import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.fytipc.profile.VehicleProfiles
 import com.phoenix.fytipc.profile.Wk2ReferenceProfile
 import com.phoenix.mocksyums.server.ModuleBinder
@@ -122,6 +123,8 @@ class MockRuntime private constructor(private val context: Context) {
         // MAIN 40 = outside temp, status-bar packing: bit 28 set means Fahrenheit, tenths offset by 1000.
         // 720 tenths = 72.0 °F.
         publish(ModuleUpdate(Modules.MAIN, 40, intArrayOf(0x10000000 or (1000 + 720))))
+        publish(ModuleUpdate(Modules.CANBUS, FordF150Profile.VOLUME, intArrayOf(12)))
+        publish(ModuleUpdate(Modules.CANBUS, CanbusCodes.U_GPS_ANGLE, intArrayOf(315)))
     }
 
     /** Simulated ignition off: everything sleeps and the broadcast tells our apps. */

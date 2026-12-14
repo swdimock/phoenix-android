@@ -20,6 +20,8 @@ import java.util.Locale
 data class DiagnosticsUi(
     val connection: ConnectionState,
     val audioPath: AudioPathState,
+    val receiver: String,
+    val transport: String,
     val mockAudioPathReady: Int?,
     val mockAudible: Int?,
     val recentUpdates: List<ModuleUpdate>,
@@ -32,6 +34,8 @@ fun DiagnosticsSection(ui: DiagnosticsUi, onToggleRecording: () -> Unit) {
     Section("Diagnostics") {
         Hint("Vehicle service: ${ui.connection}")
         Hint("Audio path: ${ui.audioPath}")
+        Hint("Android Auto: ${ui.transport}")
+        Hint("Receiver: ${ui.receiver}")
         Hint(
             "Mock debug (module ${MockSyuDebug.MODULE}): " +
                 "audioPathReady[${MockSyuDebug.AUDIO_PATH_READY}]=${ui.mockAudioPathReady ?: "-"}  " +

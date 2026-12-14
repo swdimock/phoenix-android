@@ -61,12 +61,12 @@ adb -s emulator-5554 reverse tcp:5277 tcp:5277
    adb -s <phone-serial> forward --list          # should list: <phone-serial> tcp:5277 tcp:5277
    ```
 
-5. Open the launcher's Android Auto pane and tap **Open Android Auto** (on a fresh launcher start it opens by
-   itself once the audio path is ready). The receiver connects to `127.0.0.1:5277`, retrying 5 s after each
+5. Tap the **Android Auto** tile on Home (when selected under Settings → Startup it opens automatically
+   once the audio path is ready). The receiver connects to `127.0.0.1:5277`, retrying 5 s after each
    failed attempt, and shows "Android Auto: waiting for phone at 127.0.0.1:5277 (attempt N ...)" until the phone answers.
-   Accept any prompt on the phone; the projection then fills the screen above the 227 px climate bar.
+   Accept any prompt on the phone; the projection then fills the screen above the 140 px climate bar.
 6. The **HOME** key at the left end of the climate bar goes back to the launcher (system HOME). The receiver
-   stops retrying while it is in the background; tap **Open Android Auto** to resume. (The receiver's own floating
+   stops retrying while it is in the background; tap **Android Auto** to resume. (The receiver's own floating
    home button is suppressed by the launcher's `phoenix.home_button=false`; it only appears on manual launches
    that omit that extra.)
 
@@ -74,7 +74,7 @@ Manual launch without the launcher (same extras the launcher sends):
 
 ```bash
 adb -s emulator-5554 shell am start -n com.andrerinas.headunitrevived/com.andrerinas.openheadunit.main.MainActivity \
-  --es phoenix.transport tcp --es phoenix.host 127.0.0.1 --ei phoenix.port 5277 --ei phoenix.inset_bottom 227 \
+  --es phoenix.transport tcp --es phoenix.host 127.0.0.1 --ei phoenix.port 5277 --ei phoenix.inset_bottom 140 \
   --ez phoenix.home_button false
 ```
 
@@ -100,8 +100,8 @@ emulator limitation, the head unit has a hardware decoder.
 | Port 5277 already in use on the PC | Something else holds it (a desktop head unit, an old forward): `adb forward --remove-all`, or forward another PC port (`adb -s <phone> forward tcp:5300 tcp:5277`) and set the launcher's port to 5300. |
 | Black or stuttering video | The emulator uses MediaCodec only (no FFmpeg software decoder for x86_64). Use a host-GPU emulator (`-gpu host`); real hardware is unaffected. |
 | Music/voice plays on the **phone**, not the emulator | The receiver classified the session as Self Mode (a 127.x peer) and did not announce its media/speech sinks; logcat shows "Self Mode ... media and speech audio channels are skipped". Fixed in fork commit `e974c9cd` (Phoenix TCP launches to loopback are remembered as a tunnel, not Self Mode); rebuild with `scripts/build-receiver.sh` and reinstall. |
-| No sound | Expected until the launcher's audio path is READY: the receiver holds audio while it receives `AUDIO_PATH ready=false`. The header chip on the launcher shows the state. |
+| No sound | Expected until the launcher's audio path is READY: the receiver holds audio while it receives `AUDIO_PATH ready=false`. Check Settings → Diagnostics for the audio state. |
 | Phone shows nothing / session never starts after the TCP connect | First connection to a new "car": unlock the phone and accept Android Auto's prompts (new car, permissions). If it still stalls, in Android Auto developer settings check *Unknown sources* is on, then stop and restart the head unit server. |
-| Launcher pane says receiver not installed | `bash scripts/build-receiver.sh` then re-run `install-all.sh`, or check the receiver package in Settings. |
+| Android Auto tile reports that the receiver couldn’t open | `bash scripts/build-receiver.sh` then re-run `install-all.sh`, or check the receiver package in Settings. |
 
 Useful logs: `adb -s emulator-5554 logcat | grep -E "OPENHU|Phoenix"`.

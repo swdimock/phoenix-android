@@ -56,14 +56,18 @@ fun SplashOverlay(show: Boolean) {
 @Composable
 private fun SplashContent() {
     val palette = PhoenixTheme.palette
-    Box(Modifier.fillMaxSize().background(palette.background), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = LauncherLayout.HvacBarInset)) {
-            HennesseyMark(height = 160.dp, wordmarkSize = 72.sp)
+    Box(
+        Modifier.fillMaxSize().background(palette.background)
+            .padding(horizontal = 64.dp).padding(bottom = LauncherLayout.HvacBarInset),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            HennesseyMark(height = 160.dp, wordmarkSize = 64.sp)
             Spacer(Modifier.height(36.dp))
             Box(Modifier.size(width = 220.dp, height = 4.dp).background(palette.accent))
             Spacer(Modifier.height(28.dp))
             Text(
-                "VELOCIRAPTOR 600",
+                VehicleIdentity.MODEL,
                 fontFamily = DisplayFont,
                 fontSize = 30.sp,
                 letterSpacing = 5.sp,

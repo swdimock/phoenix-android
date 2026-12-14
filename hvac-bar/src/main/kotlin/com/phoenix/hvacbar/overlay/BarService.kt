@@ -36,7 +36,6 @@ class BarService : Service() {
     private var overlay: ComposeView? = null
     private var owner: OverlayLifecycleOwner? = null
     private val main = Handler(Looper.getMainLooper())
-    private var lastPlacement = ""
     private var lastForeground: String? = null
     private val steerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val steering = SteeringMediaRouter(this, steerScope)
@@ -105,28 +104,14 @@ class BarService : Service() {
 
     private fun applyPlacement() {
         val view = overlay ?: return
-        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
         val foreground = foregroundPackage()
         steering.onForeground(foreground)
         val stockVisible = foreground != null &&
             foreground != packageName &&
             foreground != LAUNCHER_PACKAGE &&
             foreground != AA_PACKAGE
-        if (!stockVisible && barApp.settings.collapsed.value) barApp.settings.setCollapsed(false)
-        val collapsed = barApp.settings.collapsed.value
-        val key = "$collapsed:$stockVisible:$foreground"
-        if (key == lastPlacement) return
-        // Hide the Phoenix bar while stock/vendor apps show the system HVAC NavigationBar, so
-        // the two bars never stack or jump. Keep it pinned at the bottom for Phoenix & AA.
+        // Both bars occupy the same physical strip; only visibility changes between apps.
         view.visibility = if (stockVisible) View.GONE else View.VISIBLE
-        if (!stockVisible) {
-            BarGeometry.applyPlacement(params, collapsed, stockBarVisible = false)
-            runCatching { windowManager.updateViewLayout(view, params) }
-                .onSuccess { lastPlacement = key }
-                .onFailure { Log.w(TAG, "could not move overlay", it) }
-        } else {
-            lastPlacement = key
-        }
     }
 
     private fun foregroundPackage(): String? {

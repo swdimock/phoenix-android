@@ -1,12 +1,16 @@
 package com.phoenix.launcher.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -27,6 +32,8 @@ import com.phoenix.launcher.settings.AaTransport
 import com.phoenix.launcher.settings.LauncherSettings
 import com.phoenix.launcher.update.SelfUpdater
 import com.phoenix.launcher.update.UpdateCheck
+import com.phoenix.uitheme.PhoenixShapes
+import com.phoenix.uitheme.PhoenixTheme
 import kotlinx.coroutines.launch
 
 /** Callbacks from [SettingsScreen] into the view model / activity. */
@@ -52,9 +59,11 @@ fun SettingsScreen(
     hvacBarVersion: String?,
     diagnostics: @Composable () -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
-
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         item {
             Section("Start in") {
                 ChoiceRow(LauncherMode.entries, settings.defaultMode, { it.label }, actions::setDefaultMode)
@@ -73,14 +82,14 @@ fun SettingsScreen(
                 }
             }
         }
+        item { AaTransportSection(settings, actions) }
+        item { AaPackageSection(settings.aaReceiverPackage, actions::setAaReceiverPackage) }
         item {
-            Section("Audio-ready timeout") {
+            Section("Audio startup") {
                 ChoiceRow(TimeoutChoicesMs, settings.audioReadyTimeoutMs, { "${it / 1000} s" }, actions::setAudioReadyTimeout)
-                Hint("How long to wait for the vehicle before selecting the audio source anyway. Applies on next wake.")
+                Hint("How long to wait for the truck’s audio system before selecting a source. Applies on next wake.")
             }
         }
-        item { AaPackageSection(settings.aaReceiverPackage, actions::setAaReceiverPackage) }
-        item { AaTransportSection(settings, actions) }
         item {
             Section("System") {
                 BigButton("Open Android Settings", actions::openAndroidSettings, Modifier.fillMaxWidth())
@@ -95,7 +104,6 @@ fun SettingsScreen(
                 Hint("${BuildConfig.APPLICATION_ID} - profile: ${settings.vehicleProfile.displayName}")
             }
         }
-        item { HorizontalDivider() }
         item { diagnostics() }
     }
 }
@@ -138,7 +146,7 @@ private fun AaTransportSection(settings: LauncherSettings, actions: SettingsActi
             val changed = host.trim() != settings.aaTcpHost || port != settings.aaTcpPort.toString()
             BigButton("Save", { actions.setAaTcpEndpoint(host, port.toIntOrNull() ?: 0) }, Modifier.fillMaxWidth(), enabled = changed)
         }
-        Hint("TCP uses the phone's Android Auto \"head unit server\" through adb reverse + forward (emulator: 127.0.0.1:5277). USB is for the head unit. Applies on next Open Android Auto.")
+        Hint("Use USB in the truck or TCP with the emulator. Changes apply the next time Android Auto opens.")
     }
 }
 
@@ -182,8 +190,15 @@ private fun <T> ChoiceRow(choices: List<T>, selected: T, label: (T) -> String, o
 
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+    val palette = PhoenixTheme.palette
+    Column(
+        Modifier.fillMaxWidth().background(palette.backgroundRaised, PhoenixShapes.Medium).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(12.dp, 24.dp).background(palette.accent, Slash))
+            Text(title, style = MaterialTheme.typography.titleLarge, color = palette.text)
+        }
         content()
     }
 }

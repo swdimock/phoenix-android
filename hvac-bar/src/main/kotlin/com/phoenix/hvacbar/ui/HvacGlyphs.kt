@@ -1,73 +1,72 @@
 package com.phoenix.hvacbar.ui
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.phoenix.fytipc.climate.AirMode
 
-/**
- * Stroke-drawn climate glyphs in the ISO 2575 idiom (windshield defrost, heated seat, seated figure with
- * airflow arrows). Drawn white on a 48 x 48 viewport; [androidx.compose.material3.Icon] tints them.
- */
+/** Automotive pictograms, drawn on one 48-unit grid and tinted by the switch. */
 internal object HvacGlyphs {
-    private const val VIEWPORT = 48f
-    private const val STROKE = 3.6f
+    val FrontDefrost by lazy { glyph("windshield") { defrostSymbol() } }
 
-    /** Fan-shaped windshield with three rising wavy arrows. */
-    val FrontDefrost: ImageVector by lazy {
-        glyph("front_defrost") {
-            stroke {
-                moveTo(5f, 37f)
-                lineTo(13f, 12f)
-                quadTo(24f, 8.5f, 35f, 12f)
-                lineTo(43f, 37f)
-                quadTo(24f, 42f, 5f, 37f)
-                close()
-            }
-            heatWaves(top = 16f, bottom = 34f)
+    private fun ImageVector.Builder.defrostSymbol() {
+        outline("M3 14 Q24 2 45 14 L38 39 Q24 33 10 39 Z")
+        heatWaves()
+    }
+
+    val SeatHeat by lazy { glyph("driver_seat") { seat() } }
+    val SeatHeatMirrored by lazy {
+        glyph("passenger_seat") {
+            group(scaleX = -1f, translationX = 48f) { seat() }
         }
     }
 
-    /** Seat in profile (backrest on the left) with two rising heat waves over the cushion. */
-    val SeatHeat: ImageVector by lazy { glyph("seat_heat") { seatHeat() } }
-
-    /** [SeatHeat] facing the other way, for the passenger side. */
-    val SeatHeatMirrored: ImageVector by lazy {
-        glyph("seat_heat_mirrored") {
-            group(scaleX = -1f, translationX = VIEWPORT) { seatHeat() }
-        }
+    private fun ImageVector.Builder.seat() {
+        solid(
+            "M5 5 Q10 4 11 10 L14 29 Q15 33 19 33 L37 31 Q44 30 45 36 " +
+                "L45 39 Q45 42 41 42 L14 42 Q8 42 7 35 L2 10 Q1 6 5 5 Z",
+        )
+        group(translationX = 4f, translationY = -6f) { heatWaves() }
     }
 
-    private fun ImageVector.Builder.seatHeat() {
-        // Backrest leaning back, cushion, front lip.
-        stroke {
-            moveTo(14f, 4f)
-            lineTo(9f, 33f)
-            lineTo(39f, 33f)
-            lineTo(42f, 44f)
-        }
-        for (x in floatArrayOf(22f, 32f)) {
-            stroke {
-                moveTo(x, 28f)
-                quadTo(x - 5f, 23.5f, x, 19f)
-                quadTo(x + 5f, 14.5f, x, 10f)
-            }
-            stroke {
-                moveTo(x - 4f, 12f)
-                lineTo(x, 8f)
-                lineTo(x + 4f, 12f)
+    private fun ImageVector.Builder.heatWaves() {
+        for (offset in listOf(-9f, 0f, 9f)) {
+            group(translationX = offset) {
+                outline("M24 31 C29 25 19 23 24 17", width = 2.6f)
+                solid("M24 12 L28 19 L20 19 Z")
             }
         }
     }
 
-    /** Seated figure with arrows for the given airflow outlets, or null for modes without a picture. */
+    val Recirculate by lazy {
+        glyph("recirculation") {
+            // Cabin and hood in profile, with the return arrow inside the car.
+            outline(
+                "M7 34 H3 V25 L6 22 L10 12 Q11 10 14 10 H25 Q28 10 30 13 " +
+                    "L37 21 L44 23 Q46 24 46 27 V34 H43 M15 34 H33",
+            )
+            solid("M15 35 a4.5 4.5 0 1 1 -9 0 a4.5 4.5 0 1 1 9 0 M43 35 a4.5 4.5 0 1 1 -9 0 a4.5 4.5 0 1 1 9 0")
+            outline("M13 25 C13 16 31 16 31 23 Q31 28 25 28 H20", width = 2.8f)
+            solid("M14 28 L22 23 V33 Z")
+        }
+    }
+
+    val Fan by lazy {
+        glyph("fan") {
+            solid("M29 24 a5 5 0 1 1 -10 0 a5 5 0 1 1 10 0")
+            repeat(4) { i ->
+                group(rotate = i * 90f, pivotX = 24f, pivotY = 24f) {
+                    solid("M18 20 Q10 15 12 8 Q15 0 26 2 Q33 4 29 10 L25 17 Q21 16 18 20 Z")
+                }
+            }
+        }
+    }
+
     fun airflow(mode: AirMode): ImageVector? = when (mode) {
         AirMode.FACE -> Face
         AirMode.FACE_FEET -> FaceFeet
@@ -77,84 +76,42 @@ internal object HvacGlyphs {
         AirMode.AUTO, AirMode.UNKNOWN -> null
     }
 
-    private val Face by lazy { airflowGlyph("air_face", face = true, feet = false, windshield = false) }
-    private val FaceFeet by lazy { airflowGlyph("air_face_feet", face = true, feet = true, windshield = false) }
-    private val Feet by lazy { airflowGlyph("air_feet", face = false, feet = true, windshield = false) }
-    private val FeetDefrost by lazy { airflowGlyph("air_feet_defrost", face = false, feet = true, windshield = true) }
-    private val Defrost by lazy { airflowGlyph("air_defrost", face = false, feet = false, windshield = true) }
+    private val Face by lazy { outlets("face", face = true) }
+    private val FaceFeet by lazy { outlets("face_feet", face = true, feet = true) }
+    private val Feet by lazy { outlets("feet", feet = true) }
+    private val FeetDefrost by lazy { outlets("feet_defrost", feet = true, windshield = true) }
+    private val Defrost by lazy { outlets("defrost", windshield = true) }
 
-    private fun airflowGlyph(name: String, face: Boolean, feet: Boolean, windshield: Boolean): ImageVector = glyph(name) {
-        // Head on the right, figure facing left, matching the stock climate strip.
-        fill {
-            moveTo(30.5f, 8.5f)
-            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 42.5f, y1 = 8.5f)
-            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 30.5f, y1 = 8.5f)
-            close()
-        }
-        stroke(width = STROKE + 1.2f) {
-            moveTo(34.5f, 16f)
-            lineTo(32.5f, 29f)
-            lineTo(18f, 29f)
-            lineTo(15f, 42f)
-        }
-        // Panel air is drawn toward the knees, as on the stock bar.
-        if (face) arrow(fromX = 3f, toX = 19f, y = 33f)
-        if (feet) arrow(fromX = 3f, toX = 12f, y = 42f)
-        if (windshield) arrow(fromX = 3f, toX = 27f, y = 11f)
-    }
-
-    /** Horizontal arrow from [fromX] to [toX] at [y], chevron at [toX]. */
-    private fun ImageVector.Builder.arrow(fromX: Float, toX: Float, y: Float) {
-        stroke(width = STROKE - 0.4f) {
-            moveTo(fromX, y)
-            lineTo(toX, y)
-        }
-        val dir = if (toX < fromX) 1f else -1f
-        stroke(width = STROKE - 0.4f) {
-            moveTo(toX + 6f * dir, y - 5f)
-            lineTo(toX, y)
-            lineTo(toX + 6f * dir, y + 5f)
-        }
-    }
-
-    /** Three S-shaped arrows rising from [bottom] to [top] at x = 15, 24, 33. */
-    private fun ImageVector.Builder.heatWaves(top: Float, bottom: Float) {
-        val mid = (top + bottom) / 2f
-        for (x in floatArrayOf(15f, 24f, 33f)) {
-            stroke {
-                moveTo(x, bottom)
-                quadTo(x - 5f, mid + 4.5f, x, mid)
-                quadTo(x + 5f, mid - 4.5f, x, top + 1f)
-            }
-            stroke {
-                moveTo(x - 4f, top + 4f)
-                lineTo(x, top)
-                lineTo(x + 4f, top + 4f)
+    private fun outlets(name: String, face: Boolean = false, feet: Boolean = false, windshield: Boolean = false) =
+        glyph(name) {
+            // Reclined torso, bent knee and lower leg. Keep arrows clear of the silhouette.
+            solid("M44 8 a6 6 0 1 1 -12 0 a6 6 0 1 1 12 0")
+            solid(
+                "M31 18 C33 12 42 15 40 21 L36 32 Q35 36 30 35 L21 32 L17 44 " +
+                    "Q16 47 12 45 Q10 44 11 41 L16 27 Q17 24 21 24 L28 26 Z",
+            )
+            if (face) solid("M3 10 L18 14 L19 10 L27 19 L16 22 L17 18 L2 14 Z")
+            if (feet) solid("M2 24 L9 31 L12 28 L11 39 L1 36 L6 34 L0 28 Z")
+            if (windshield) {
+                // Match the adjacent defrost key, leaving space below for the floor arrow.
+                group(scaleX = 0.6f, scaleY = 0.6f, translationY = -2f) { defrostSymbol() }
             }
         }
+
+    private fun glyph(name: String, draw: ImageVector.Builder.() -> Unit): ImageVector =
+        ImageVector.Builder("hvac_$name", 48.dp, 48.dp, 48f, 48f).apply(draw).build()
+
+    private fun ImageVector.Builder.solid(path: String) {
+        addPath(pathData = addPathNodes(path), fill = SolidColor(Color.White))
     }
 
-    private fun glyph(name: String, body: ImageVector.Builder.() -> Unit): ImageVector =
-        ImageVector.Builder(
-            name = "hvac_$name",
-            defaultWidth = VIEWPORT.dp,
-            defaultHeight = VIEWPORT.dp,
-            viewportWidth = VIEWPORT,
-            viewportHeight = VIEWPORT,
-        ).apply(body).build()
-
-    private fun ImageVector.Builder.stroke(width: Float = STROKE, path: PathBuilder.() -> Unit) {
-        path(
-            fill = null,
+    private fun ImageVector.Builder.outline(path: String, width: Float = 3f) {
+        addPath(
+            pathData = addPathNodes(path),
             stroke = SolidColor(Color.White),
             strokeLineWidth = width,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
-            pathBuilder = path,
         )
-    }
-
-    private fun ImageVector.Builder.fill(path: PathBuilder.() -> Unit) {
-        path(fill = SolidColor(Color.White), pathFillType = PathFillType.NonZero, pathBuilder = path)
     }
 }

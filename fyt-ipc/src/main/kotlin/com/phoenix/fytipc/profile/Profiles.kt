@@ -145,6 +145,10 @@ object FordF150Profile : VehicleProfile, ClimateCodec {
     /** Volume and mute. Not a climate code. Mute is the value 0. */
     const val VOLUME = 127
 
+    /** Factory audio source and its text readout, e.g. FM1 / 96.3 or SYNC / AUX. */
+    const val SOURCE_NAME = 129
+    const val DISPLAY_TEXT = 142
+
     /** `Car_0452_PA_Ford_F150.CMD_AIR_CTRL`. */
     const val CMD_CODE = 0
 

@@ -16,7 +16,7 @@ Full background and phased plan: the Cursor plan file `phoenix_f-150_head_unit_r
 | `mock-syu-ms` | app | **`com.syu.ms`** | Emulator stand-in for the vendor service. Same package, action, descriptors and transaction ids. Simulates the F-150 climate system, the boot audio race, and replays captures |
 | `launcher` | app | `com.phoenix.launcher` | HOME app. Boots into AA, switcher AA / Radio / Phone / Settings, audio-path readiness state machine, self-update |
 | `hvac-bar` | app | `com.phoenix.hvacbar` | Omnipresent climate bar overlay replacing `com.syu.air` |
-| `aa-receiver` | app (external) | `com.andrerinas.headunitrevived` | Android Auto receiver: our Open Headunit fork (AGPL-3.0) at [swdimock/open-headunit](https://github.com/swdimock/open-headunit), branch `phoenix`, checked out as the sibling `../open-headunit` (remote `origin` = fork, `upstream` = andreknieriem/open-headunit), kept out of this repo. Based on upstream `ae74788d8312` (4.0.0-beta2); rebase `phoenix` onto upstream to pick up new AA releases. Built by `scripts/build-receiver.sh` (needs NDK 29.0.14206865, CMake 3.22.1). The launcher starts it with `phoenix.transport` = `tcp`/`usb`, `phoenix.host`, `phoenix.port`, `phoenix.inset_bottom` = 227, `phoenix.dpi` = 320, `phoenix.home_button` = false (the bar has HOME); it mutes audio while `AUDIO_PATH ready=false`. Changes: its `docs/PHOENIX-CHANGES.md`. Emulator TCP setup: `docs/ANDROID-AUTO-EMULATOR.md` |
+| `aa-receiver` | app (external) | `com.andrerinas.headunitrevived` | Android Auto receiver: our Open Headunit fork (AGPL-3.0) at [swdimock/open-headunit](https://github.com/swdimock/open-headunit), branch `phoenix`, checked out as the sibling `../open-headunit` (remote `origin` = fork, `upstream` = andreknieriem/open-headunit), kept out of this repo. Based on upstream `ae74788d8312` (4.0.0-beta2); rebase `phoenix` onto upstream to pick up new AA releases. Built by `scripts/build-receiver.sh` (needs NDK 29.0.14206865, CMake 3.22.1). The launcher starts it with `phoenix.transport` = `tcp`/`usb`, `phoenix.host`, `phoenix.port`, `phoenix.inset_bottom` = 140, `phoenix.dpi` = 320, `phoenix.home_button` = false (the bar has HOME); it mutes audio while `AUDIO_PATH ready=false`. Changes: its `docs/PHOENIX-CHANGES.md`. Emulator TCP setup: `docs/ANDROID-AUTO-EMULATOR.md` |
 
 Dependency direction: `mock-syu-ms`, `launcher`, `hvac-bar` -> `fyt-ipc`; `launcher`, `hvac-bar` -> `ui-theme`.
 Apps never depend on each other.
@@ -108,33 +108,44 @@ the choice (Settings > Appearance, DataStore `theme_prefs`) and on start and on 
 broadcast `com.phoenix.theme.action.ACCENT` with string extra `preset` (preset id) to `com.phoenix.hvacbar`, whose
 exported `ThemeReceiver` persists it in the bar's own prefs and recolours a showing bar live. Screenshots: `docs/screenshots/theme-*.png`.
 
-Controls are raised, chamfered keys with a bold top-lit accent gradient when latched (`PhoenixPalette.activeFill`,
-`boldFill` for fixed colours such as seat heat), a faintly lit graphite slab when not, and a 1.5 dp bevel
-(highlight top, shadow bottom). Two key kinds on the bar: toggles (asymmetric chamfer, fill when ON) and action keys
-(HOME: even chamfer, accent outline). Climate glyphs (windshield defrost, seated figure with airflow arrows, heated
-seat) are stroke-drawn `ImageVector`s in `hvac-bar/.../HvacGlyphs.kt`. The bar shows only what the 2011 Raptor has:
+Home shows the time, date, outside temperature and elapsed trip time over a subtle grille pattern.
+The trip uses elapsed realtime from ACC on (launcher start if the ignition broadcast was missed).
+Heading appears only for a valid `U_GPS_ANGLE` reading; availability on this truck is unverified.
+
+The media panel reflects factory source, display text and volume (CANBUS 129, 142 and 127). An in-band
+AM/FM frequency gets a read-only dial. When Open Headunit reports `projecting` on the AUX path or no
+factory source is known, the panel offers previous, play/pause and next. The session broadcast does
+not include track metadata. The emulator mock supplies sample readings and switches between FM1 and SYNC/AUX.
+
+Four 144 dp graphite keys sit in one row above the climate strip. Android Auto and Phone launch directly;
+Radio sends the factory source sequence. Only Settings and failed launches open local panels. Back and the
+HVAC HOME key close those panels without reselecting a source. The header shows only faults; connection,
+audio, receiver and transport details are in Settings → Diagnostics.
+
+The overlay, launcher and Android Auto share `HVAC_BAR_HEIGHT_PX` from `ui-theme`, matching the 140 px factory
+strip. At 768x1024 and 160 dpi, two 64 dp rows hold nine switches above driver temperature, fan and passenger
+temperature. Chamfered graphite switches have accent strips when latched; seat heaters use amber level indicators.
+Climate pictograms are `ImageVector`s in `hvac-bar/.../HvacGlyphs.kt`. The bar shows only what the 2011 Raptor has:
 no seat ventilation and no rear-window defroster (both stay in the `fyt-ipc` model for other vehicles).
 
-**Branding.** The repo bundles no Ford / SVT / Hennessey artwork (trademarks). The launcher header and the cold-start
+**Branding.** The launcher header and the cold-start
 splash look up a drawable named `hennessey_logo` at runtime (`launcher/.../ui/Branding.kt`): drop the owner's logo at
 `launcher/src/main/res/drawable-nodpi/hennessey_logo.png` (or `.webp`, light-on-transparent, any size; it is scaled to
 fit) and it is used; without it a type-only HENNESSEY wordmark is drawn. The badge reads VELOCIRAPTOR 600 / HPE600 /
 No. 15 (`VehicleIdentity`, this truck's Hennessey build number). The splash (`SplashOverlay`) is drawn over the
-launcher on every fresh process start, held 1.8 s and faded out; activity recreation does not replay it.
+launcher with 64 dp side margins, centered above the HVAC inset, held 1.8 s and faded out; activity recreation does not replay it.
 
 **HOME.** The climate bar carries a full-height HOME key on its left (`HvacBar` -> `ACTION_MAIN`/`CATEGORY_HOME`,
-allowed from the overlay because the bar holds `SYSTEM_ALERT_WINDOW`), so HOME is reachable from Android Auto, the
-vendor radio app and anything else without covering their UI. The launcher therefore sends the AA receiver
+allowed from the overlay because the bar holds `SYSTEM_ALERT_WINDOW`). Vendor apps retain the stock strip;
+Phoenix and Android Auto show the custom bar. The launcher therefore sends the AA receiver
 `phoenix.home_button=false`, which suppresses the receiver's own floating button. While the launcher is in the
 foreground it also sends `com.phoenix.launcher.action.HOME` with `visible=true|false` (`LauncherHomeBroadcast`) so
-the bar can fill the HOME key; the bar's `HomeReceiver` updates an ephemeral `BarSettings.launcherHome` flag.
+the bar can light the HOME indicator; the bar's `HomeReceiver` updates an ephemeral `BarSettings.launcherHome` flag.
 
-**Clock and outside ambient.** The system clock and truck OAT sit at the right end of the top climate row
-(`StatusReadouts`), so they stay visible over Android Auto without crowding the HOME key. FYT reports OAT on MAIN
+**Outside ambient.** The compact bar omits the clock and OAT. The vehicle model still receives OAT on MAIN
 module code `MainCodes.U_TEMP_OUT` (40). The status bar on this unit treats bit 28 as the Fahrenheit flag and the
 low field as tenths of that unit plus 1000. The truck value `0x10000532` displays as 33°F. WK2 uses the same code
-with bit 28 as a valid flag and the value as tenths °C (`FytOutsideTemp.decode`). The readout shows `--` when
-nothing valid arrives. The climate repository subscribes via `VehicleProfile.climateSubscriptions`
+with bit 28 as a valid flag and the value as tenths °C (`FytOutsideTemp.decode`). The climate repository subscribes via `VehicleProfile.climateSubscriptions`
 (CANBUS air codes + MAIN 40).
 
 ## Emulator
@@ -144,9 +155,9 @@ dp = px; confirm with `adb shell wm size` on the real unit). Scripts: `scripts/c
 `scripts/run-emulator.sh`, `scripts/install-all.sh`. Toolchain is user-scope under
 `C:\Users\Stephen\android-tools` (see `scripts/env.sh`).
 
-Emulator milestone = `install-all.sh` on a fresh AVD gives: mock running, our launcher as HOME booting into the
-AA pane (placeholder when no receiver installed), switcher working, HVAC bar overlay reflecting and driving the
-mock climate state, audio-readiness state visibly progressing Waiting -> Selecting -> Ready.
+Emulator milestone = `install-all.sh` on a fresh AVD gives: mock running, our launcher as HOME, Android Auto
+opening when installed, a dashboard with working shortcuts, HVAC bar reflecting and driving the mock climate state, and audio
+readiness visible in Diagnostics. Use `adb -s emulator-5554 shell wm size 768x1024` to match the truck panel.
 
 ## Conventions
 

@@ -2,9 +2,9 @@ package com.phoenix.hvacbar.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,157 +30,84 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoenix.fytipc.climate.AirMode
 import com.phoenix.hvacbar.R
 import com.phoenix.uitheme.DisplayFont
-import com.phoenix.uitheme.PhoenixPalette
 import com.phoenix.uitheme.PhoenixShapes
 import com.phoenix.uitheme.PhoenixTheme
 
-internal val MinTouch = 64.dp
+private val KeyShape = PhoenixShapes.chamfer(8.dp, 2.dp)
+private val HomeShape = CutCornerShape(9.dp)
+private val LampShape = CutCornerShape(1.dp)
+private val SegmentShape = CutCornerShape(topEnd = 3.dp)
 
-/** Toggles and steppers: the asymmetric Phoenix chamfer. */
-private val ToggleShape = PhoenixShapes.chamfer(10.dp, 3.dp)
-
-/** Navigation controls (HOME): an even chamfer on all four corners, so they read as a different kind of key. */
-private val ActionShape = CutCornerShape(9.dp)
-private val SegmentShape = CutCornerShape(topEnd = 5.dp)
-private val DotShape = CutCornerShape(2.dp)
-
-private val CaptionSize = 11.sp
-
-/**
- * Raised, chamfered touch target. Three unmistakable states: ON = bold top-lit accent gradient (brushed silver for
- * Tuxedo Black) with dark content; OFF / UNKNOWN = top-lit graphite slab, thin dim outline, light-grey content;
- * pressed = brighter flat accent. A lit edge along the top and a shaded edge along the bottom give every key a
- * little depth, so the bar sits with Android Auto's flat panels without disappearing into them.
- * [accent] / [onAccent] swap the theme accent for a fixed colour (seat heat).
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** Keep the key face graphite. A small illuminated strip indicates a latched switch. */
 @Composable
-internal fun BarButton(
-    lamp: Lamp,
+private fun BarButton(
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    accent: Color? = null,
-    onAccent: Color = PhoenixTheme.palette.onAccent,
-    shape: Shape = ToggleShape,
-    onLongClick: (() -> Unit)? = null,
-    content: @Composable (color: Color) -> Unit,
+    modifier: Modifier,
+    lamp: Lamp? = null,
+    home: Boolean = false,
+    content: @Composable () -> Unit,
 ) {
     val palette = PhoenixTheme.palette
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val lit = lamp == Lamp.ON
-    val fill: Brush = when {
-        pressed -> SolidColor(if (accent == null) palette.accentPressed else lerp(accent, Color.White, 0.3f))
-        lit -> if (accent == null) palette.activeFill else PhoenixPalette.boldFill(accent)
-        else -> palette.inactiveFillBrush
-    }
+    val shape = if (home) HomeShape else KeyShape
     val outline = when {
-        lit || pressed -> palette.bevelShadow
-        else -> palette.inactiveOutline
+        pressed -> palette.accentPressed
+        lamp == Lamp.ON -> palette.accentDim
+        else -> palette.outline
     }
     Box(
-        modifier = modifier
-            .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
-            .fillMaxHeight()
+        modifier.fillMaxHeight()
             .clip(shape)
-            .background(fill)
-            .bevel(palette, gloss = lit && !pressed)
+            .background(if (pressed) SolidColor(palette.outline) else palette.inactiveFillBrush)
             .border(1.dp, outline, shape)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
+            .semantics {
+                if (lamp == Lamp.ON || lamp == Lamp.OFF) selected = lamp == Lamp.ON
+            }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        content(
-            when {
-                lit || pressed -> onAccent
-                lamp == Lamp.UNKNOWN -> palette.textUnknown
-                else -> palette.inactiveText
-            },
-        )
-    }
-}
-
-/**
- * Lit top edge, shaded bottom edge and (for [gloss]) a soft sheen over the upper half. Drawn over the fill,
- * under the content; the enclosing clip trims it to the chamfer.
- */
-private fun Modifier.bevel(palette: PhoenixPalette, gloss: Boolean): Modifier = drawWithContent {
-    if (gloss) {
-        drawRect(
-            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.55f to Color.Transparent),
-        )
-    }
-    val edge = 1.5.dp.toPx()
-    drawLine(palette.bevelHighlight, Offset(0f, edge / 2), Offset(size.width, edge / 2), edge)
-    drawLine(palette.bevelShadow, Offset(0f, size.height - edge / 2), Offset(size.width, size.height - edge / 2), edge)
-    drawContent()
-}
-
-/** Text-labelled toggle, optionally with a small caption above the label. */
-@Composable
-internal fun LabelButton(
-    label: String,
-    lamp: Lamp,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    caption: String? = null,
-    fontSize: Int = 22,
-) {
-    BarButton(lamp = lamp, enabled = enabled, onClick = onClick, modifier = modifier) { color ->
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (caption != null) Caption(caption, color, lamp)
-            Text(
-                label,
-                color = color,
-                fontFamily = DisplayFont,
-                fontSize = fontSize.sp,
-                letterSpacing = 1.sp,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
+        content()
+        if (lamp == Lamp.ON) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                    .size(34.dp, 4.dp).background(palette.accent, LampShape),
             )
         }
     }
 }
 
 @Composable
-private fun Caption(text: String, contentColor: Color, lamp: Lamp) {
-    Text(
-        text,
-        color = if (lamp == Lamp.ON) contentColor.copy(alpha = 0.75f) else PhoenixTheme.palette.textMuted,
-        fontSize = CaptionSize,
-        lineHeight = 12.sp,
-        letterSpacing = 1.sp,
-        maxLines = 1,
-    )
+private fun keyColor(lamp: Lamp) = with(PhoenixTheme.palette) {
+    when (lamp) {
+        Lamp.ON -> text
+        Lamp.OFF -> inactiveText
+        Lamp.UNKNOWN -> textUnknown
+    }
 }
 
-/** Icon-only toggle. */
+@Composable
+internal fun LabelButton(label: String, lamp: Lamp, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    BarButton(enabled, onClick, modifier, lamp) {
+        Text(label, color = keyColor(lamp), fontFamily = DisplayFont, fontSize = 19.sp, maxLines = 1)
+    }
+}
+
 @Composable
 internal fun IconToggle(
     icon: ImageVector,
@@ -191,274 +115,149 @@ internal fun IconToggle(
     lamp: Lamp,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    iconSize: Int = 36,
+    modifier: Modifier,
+    size: Dp = 44.dp,
 ) {
-    BarButton(lamp = lamp, enabled = enabled, onClick = onClick, modifier = modifier) { color ->
-        Icon(icon, contentDescription = description, tint = color, modifier = Modifier.size(iconSize.dp))
+    BarButton(enabled, onClick, modifier, lamp) {
+        Icon(icon, contentDescription = description, tint = keyColor(lamp), modifier = Modifier.size(size))
     }
 }
 
-/**
- * Airflow MODE: cycles through the vehicle's outlets. Never "latched", so it keeps the graphite slab and shows the
- * current outlet as a glyph (seated figure with arrows); automatic airflow shows MODE, and unknown falls back to text.
- */
 @Composable
-internal fun ModeButton(mode: AirMode, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ModeButton(mode: AirMode, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val palette = PhoenixTheme.palette
-    BarButton(lamp = Lamp.OFF, enabled = enabled, onClick = onClick, modifier = modifier) { _ ->
+    BarButton(enabled, onClick, modifier) {
         val glyph = HvacGlyphs.airflow(mode)
         if (glyph != null) {
-            Icon(glyph, contentDescription = modeText(mode), tint = palette.text, modifier = Modifier.size(48.dp))
+            Icon(glyph, contentDescription = modeText(mode), tint = palette.text, modifier = Modifier.size(44.dp))
         } else {
             Text(
                 modeText(mode),
                 color = if (mode == AirMode.UNKNOWN) palette.textUnknown else palette.text,
                 fontFamily = DisplayFont,
-                fontSize = 22.sp,
-                letterSpacing = 1.sp,
+                fontSize = 19.sp,
                 maxLines = 1,
             )
         }
     }
 }
 
-/**
- * HOME: leaves whatever is projected (Android Auto, the radio app) for the launcher. Not a climate control, so it
- * stays live while the vehicle link is down. Even chamfer + accent outline when elsewhere; filled like a latched
- * toggle while the launcher is already on screen ([active]). Mark is the Hennessey "H" (untinted brand red).
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun HomeButton(active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val palette = PhoenixTheme.palette
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val filled = active || pressed
-    val fill: Brush = when {
-        pressed -> SolidColor(palette.accentPressed)
-        active -> palette.activeFill
-        else -> palette.inactiveFillBrush
-    }
-    Box(
-        modifier = modifier
-            .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
-            .fillMaxHeight()
-            .clip(ActionShape)
-            .background(fill)
-            .bevel(palette, gloss = active && !pressed)
-            .border(1.dp, if (filled) palette.bevelShadow else palette.accent, ActionShape)
-            .combinedClickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+internal fun HomeButton(active: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    BarButton(true, onClick, modifier, Lamp.of(active), home = true) {
         Image(
             painter = painterResource(R.drawable.hennessey_logo_square),
-            contentDescription = "home",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth(0.78f).fillMaxHeight(0.55f),
+            contentDescription = "Home",
+            modifier = Modifier.size(52.dp),
         )
     }
 }
 
-/**
- * Glanceable clock + truck outside ambient for the right end of the top climate row. Not tappable — just
- * readouts, so no button chrome; a thin accent rule separates them.
- */
-@Composable
-internal fun StatusReadouts(clock: String, outsideTemp: TempText, modifier: Modifier = Modifier) {
-    val palette = PhoenixTheme.palette
-    Row(
-        modifier = modifier.fillMaxHeight().padding(start = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            clock.ifEmpty { BarUiState.UNKNOWN_TEXT },
-            color = palette.text,
-            fontFamily = DisplayFont,
-            fontSize = 24.sp,
-            letterSpacing = 1.sp,
-            maxLines = 1,
-        )
-        Box(
-            Modifier
-                .width(1.dp)
-                .height(22.dp)
-                .background(palette.accent),
-        )
-        val known = outsideTemp.value != BarUiState.UNKNOWN_TEXT
-        Row(
-            modifier = Modifier.offset(y = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                outsideTemp.value,
-                color = if (known) palette.text else palette.textUnknown,
-                fontFamily = DisplayFont,
-                fontSize = 24.sp,
-                maxLines = 1,
-                modifier = Modifier.alignByBaseline(),
-            )
-            if (outsideTemp.unit != null) {
-                Text(
-                    outsideTemp.unit,
-                    color = palette.accent,
-                    fontFamily = DisplayFont,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(start = 1.dp).alignByBaseline(),
-                )
-            }
-        }
-    }
-}
-
-/** Seat heater: seat glyph plus one pip per level, lit in the heat colour rather than the accent. */
 @Composable
 internal fun SeatHeatButton(
     seat: SeatUi,
     description: String,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     mirrored: Boolean = false,
 ) {
     val palette = PhoenixTheme.palette
-    val accent = palette.heat
-    BarButton(
-        lamp = seat.lamp,
-        enabled = enabled,
-        onClick = onClick,
-        modifier = modifier,
-        accent = accent,
-        onAccent = palette.background,
-    ) { color ->
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val key = modifier.semantics {
+        seat.level?.let { stateDescription = "$it of ${BarUiState.SEAT_LEVELS}" }
+    }
+    BarButton(enabled, onClick, key) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(
                 if (mirrored) HvacGlyphs.SeatHeatMirrored else HvacGlyphs.SeatHeat,
                 contentDescription = description,
-                tint = color,
+                tint = keyColor(seat.lamp),
                 modifier = Modifier.size(40.dp),
             )
-            Spacer(Modifier.height(2.dp))
-            LevelDots(seat.level, lit = seat.lamp == Lamp.ON, accent = accent, onAccent = color)
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(BarUiState.SEAT_LEVELS) { i ->
+                    val color = if (i < (seat.level ?: 0)) palette.warning else palette.outline
+                    Box(Modifier.size(11.dp, 5.dp).background(color, LampShape))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun LevelDots(level: Int?, lit: Boolean, accent: Color, onAccent: Color) {
+internal fun AdjustmentGroup(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier,
+    temperature: Boolean = true,
+    onDown: () -> Unit,
+    onUp: () -> Unit,
+    readout: @Composable () -> Unit,
+) {
     val palette = PhoenixTheme.palette
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        repeat(BarUiState.SEAT_LEVELS) { i ->
-            val on = level != null && i < level
-            val color = when {
-                lit -> if (on) onAccent else onAccent.copy(alpha = 0.3f)
-                on -> accent
-                level == null -> palette.unlit
-                else -> palette.outline
-            }
-            Box(Modifier.size(width = 12.dp, height = 7.dp).background(color, DotShape))
+    Row(modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+        BarButton(enabled, onDown, Modifier.width(64.dp)) {
+            Icon(Icons.Filled.Remove, "$label down", Modifier.size(36.dp), tint = if (temperature) palette.cool else palette.silver)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { readout() }
+        BarButton(enabled, onUp, Modifier.width(64.dp)) {
+            Icon(Icons.Filled.Add, "$label up", Modifier.size(36.dp), tint = if (temperature) palette.heat else palette.silver)
         }
     }
 }
 
-/** Minus / value / plus group for one temperature zone. Long-press on the value toggles F/C. */
+/** Long-press a setpoint to switch units. Leave room for the extra decimal in Celsius. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RowScope.TempControl(
-    temp: TempText,
-    enabled: Boolean,
-    onDown: () -> Unit,
-    onUp: () -> Unit,
-    onToggleUnits: () -> Unit,
-    weight: Float,
-) {
-    val palette = PhoenixTheme.palette
-    StepButton(Icons.Filled.Remove, "temperature down", enabled, onDown, Modifier.weight(weight))
-    Box(
-        modifier = Modifier
-            .weight(weight * 1.4f)
-            .fillMaxHeight()
-            .combinedClickable(onClick = {}, onLongClick = onToggleUnits),
-        contentAlignment = Alignment.Center,
-    ) {
-        val known = temp.value != BarUiState.UNKNOWN_TEXT
-        Row(verticalAlignment = Alignment.Top) {
-            Text(
-                temp.value,
-                color = if (known) palette.text else palette.textUnknown,
-                fontFamily = DisplayFont,
-                fontSize = 38.sp,
-                maxLines = 1,
-            )
-            if (temp.unit != null) {
-                Text(temp.unit, color = palette.accent, fontFamily = DisplayFont, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-    }
-    StepButton(Icons.Filled.Add, "temperature up", enabled, onUp, Modifier.weight(weight))
-}
-
-/**
- * Minus / segmented bar graph / plus group for the blower. Under AUTO control every segment is
- * drawn dimmed behind an AUTO label; an unknown speed shows dark segments behind "--".
- */
-@Composable
-internal fun RowScope.FanControl(
-    segments: Int?,
-    auto: Boolean,
-    enabled: Boolean,
-    onDown: () -> Unit,
-    onUp: () -> Unit,
-    weight: Float,
-) {
-    val palette = PhoenixTheme.palette
-    StepButton(Icons.Filled.Remove, "fan down", enabled, onDown, Modifier.weight(weight))
-    Box(
-        modifier = Modifier
-            .weight(weight * 2.6f)
-            .fillMaxHeight()
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (auto) {
-            FanGraph(BarUiState.FAN_SEGMENTS, Modifier.fillMaxSize().alpha(AUTO_FAN_ALPHA))
-            Text(BarUiState.AUTO_TEXT, color = palette.text, fontFamily = DisplayFont, fontSize = 28.sp, letterSpacing = 2.sp)
-        } else {
-            FanGraph(segments, Modifier.fillMaxSize())
-            if (segments == null) {
-                Text(BarUiState.UNKNOWN_TEXT, color = palette.textUnknown, fontFamily = DisplayFont, fontSize = 28.sp)
-            }
-        }
-    }
-    StepButton(Icons.Filled.Add, "fan up", enabled, onUp, Modifier.weight(weight))
-}
-
-private const val AUTO_FAN_ALPHA = 0.25f
-
-@Composable
-private fun FanGraph(segments: Int?, modifier: Modifier) {
+internal fun Temperature(temp: TempText, onToggleUnits: () -> Unit) {
     val palette = PhoenixTheme.palette
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom,
+        Modifier.fillMaxSize().combinedClickable(onClick = {}, onLongClick = onToggleUnits, onLongClickLabel = "Switch °F/°C"),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        repeat(BarUiState.FAN_SEGMENTS) { i ->
-            val on = segments != null && i < segments
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight(0.35f + 0.65f * (i + 1) / BarUiState.FAN_SEGMENTS)
-                    .background(if (on) palette.activeFill else SolidColor(palette.unlit), SegmentShape),
-            )
+        Text(
+            temp.value,
+            color = if (temp.value == BarUiState.UNKNOWN_TEXT) palette.textUnknown else palette.text,
+            fontFamily = DisplayFont,
+            fontSize = if (temp.value.length > 2) 27.sp else 38.sp,
+            maxLines = 1,
+        )
+        if (temp.unit != null) {
+            Text(temp.unit, color = palette.silver, fontFamily = DisplayFont, fontSize = 15.sp, modifier = Modifier.padding(bottom = 11.dp))
         }
     }
 }
 
 @Composable
-private fun StepButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    BarButton(lamp = Lamp.OFF, enabled = enabled, onClick = onClick, modifier = modifier.fillMaxWidth()) { color ->
-        Icon(icon, contentDescription = description, tint = color, modifier = Modifier.width(40.dp).height(40.dp))
+internal fun FanSpeed(segments: Int?, auto: Boolean) {
+    val palette = PhoenixTheme.palette
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 9.dp).semantics {
+            if (segments != null && !auto) contentDescription = "Fan $segments of ${BarUiState.FAN_SEGMENTS}"
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(HvacGlyphs.Fan, contentDescription = null, tint = palette.silver, modifier = Modifier.size(24.dp))
+        if (auto || segments == null) {
+            Text(
+                if (auto) BarUiState.AUTO_TEXT else BarUiState.UNKNOWN_TEXT,
+                color = if (auto) palette.text else palette.textUnknown,
+                fontFamily = DisplayFont,
+                fontSize = 18.sp,
+                maxLines = 1,
+            )
+        } else {
+            Row(Modifier.height(21.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                repeat(BarUiState.FAN_SEGMENTS) { i ->
+                    Box(
+                        Modifier.weight(1f)
+                            .fillMaxHeight(0.35f + 0.65f * (i + 1) / BarUiState.FAN_SEGMENTS)
+                            .background(if (i < segments) palette.activeFill else SolidColor(palette.outline), SegmentShape),
+                    )
+                }
+            }
+        }
     }
 }

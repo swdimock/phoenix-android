@@ -17,6 +17,12 @@ class AaAutoLaunchGate {
         armed = true
     }
 
+    /** A manual choice takes precedence, even if the selected audio source didn't change. */
+    fun cancel() {
+        used = true
+        armed = false
+    }
+
     /** True exactly once, when armed and every condition holds; then disarms. */
     fun shouldLaunch(currentModeIsAa: Boolean, audioReady: Boolean, installed: Boolean): Boolean {
         if (!armed) return false

@@ -14,7 +14,7 @@ class AaLaunchTest {
             "phoenix.transport", "tcp",
             "phoenix.host", "127.0.0.1",
             "phoenix.port", 5277,
-            "phoenix.inset_bottom", 227,
+            "phoenix.inset_bottom", 140,
             "phoenix.dpi", 320,
             "phoenix.home_button", false,
         )
@@ -23,7 +23,7 @@ class AaLaunchTest {
     @Test
     fun usbExtras_omitHostAndPort() {
         val extras = AaLaunchExtras.from(LauncherSettings(aaTransport = AaTransport.USB))
-        assertThat(extras).containsExactly("phoenix.transport", "usb", "phoenix.inset_bottom", 227, "phoenix.dpi", 320, "phoenix.home_button", false)
+        assertThat(extras).containsExactly("phoenix.transport", "usb", "phoenix.inset_bottom", 140, "phoenix.dpi", 320, "phoenix.home_button", false)
     }
 
     @Test
@@ -65,6 +65,14 @@ class AaLaunchTest {
         gate.arm()
         assertThat(gate.shouldLaunch(currentModeIsAa = true, audioReady = true, installed = true)).isTrue()
         gate.arm()
+        assertThat(gate.shouldLaunch(currentModeIsAa = true, audioReady = true, installed = true)).isFalse()
+    }
+
+    @Test
+    fun manualNavigationCancelsPendingLaunchEvenWhenAaRemainsTheSource() {
+        val gate = AaAutoLaunchGate()
+        gate.arm()
+        gate.cancel()
         assertThat(gate.shouldLaunch(currentModeIsAa = true, audioReady = true, installed = true)).isFalse()
     }
 
