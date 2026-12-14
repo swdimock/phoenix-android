@@ -58,6 +58,7 @@ class AudioPathStateMachine(
     private val onTransition: (AudioPathState) -> Unit = {},
     private val log: (String) -> Unit = {},
     private val settleMs: Long = DEFAULT_SETTLE_MS,
+    private val shouldSelectSource: () -> Boolean = { true },
 ) {
     private val _state = MutableStateFlow(AudioPathState.WAITING)
     val state: StateFlow<AudioPathState> = _state.asStateFlow()
@@ -99,6 +100,8 @@ class AudioPathStateMachine(
         val commands = cfg.profile.audioSourceSelectCommands
         if (commands.isEmpty()) {
             log("profile ${cfg.profile.id} has no audioSourceSelectCommand; proceeding")
+        } else if (!shouldSelectSource()) {
+            log("audio source already on target path (or OFF); skipping select command")
         } else {
             try {
                 commands.forEachIndexed { index, command ->

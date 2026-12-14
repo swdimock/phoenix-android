@@ -2,6 +2,7 @@ package com.phoenix.launcher
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -23,6 +24,7 @@ import com.phoenix.launcher.audio.AudioPathService
 import com.phoenix.launcher.host.AaLaunchExtras
 import com.phoenix.launcher.host.AaHost
 import com.phoenix.launcher.host.ExternalApp
+import com.phoenix.launcher.host.HvacBarStarter
 import com.phoenix.launcher.host.PackageAaHost
 import com.phoenix.launcher.host.VendorApp
 import com.phoenix.launcher.mode.LauncherMode
@@ -112,6 +114,9 @@ class MainActivity : ComponentActivity() {
         hideStockClimateStrip()
         resumeTick.intValue++
         publishLauncherHome(true)
+        if (app.hvacBarEnsure.consume(SystemClock.uptimeMillis())) {
+            HvacBarStarter.ensureFromActivity(this, "launcher resume")
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

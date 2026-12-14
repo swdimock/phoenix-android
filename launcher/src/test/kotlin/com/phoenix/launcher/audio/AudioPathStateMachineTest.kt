@@ -37,6 +37,7 @@ class AudioPathStateMachineTest {
         timeoutMs: Long = 15_000,
         updates: Flow<ModuleUpdate>? = null,
         failCommands: Boolean = false,
+        shouldSelectSource: () -> Boolean = { true },
     ) {
         val signals = MutableSharedFlow<ModuleUpdate>()
         val sent = mutableListOf<ModuleCommand>()
@@ -50,6 +51,7 @@ class AudioPathStateMachineTest {
                 sent += it
             },
             onTransition = { transitions += it },
+            shouldSelectSource = shouldSelectSource,
         )
     }
 
@@ -201,6 +203,18 @@ class AudioPathStateMachineTest {
         h.machine.start()
         runCurrent()
         assertThat(h.sent).hasSize(1)
+        assertThat(h.machine.state.value).isEqualTo(AudioPathState.READY)
+    }
+
+    @Test
+    fun alreadyOnTargetSource_skipsSelectCommandButStillBecomesReady() = runTest {
+        val h = Harness(this, shouldSelectSource = { false })
+        h.machine.start()
+        runCurrent()
+        h.signals.emit(ready())
+        advanceTimeBy(AudioPathStateMachine.DEFAULT_SETTLE_MS + 1)
+        runCurrent()
+        assertThat(h.sent).isEmpty()
         assertThat(h.machine.state.value).isEqualTo(AudioPathState.READY)
     }
 }

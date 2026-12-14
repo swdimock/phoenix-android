@@ -13,6 +13,8 @@ import com.phoenix.fytipc.FytToolkit
 import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.fytipc.Modules
 import com.phoenix.launcher.host.AaAutoLaunchGate
+import com.phoenix.launcher.host.HvacBarEnsureGate
+import com.phoenix.launcher.host.HvacBarStarter
 import com.phoenix.launcher.host.PackageAaHost
 import com.phoenix.launcher.audio.AudioPathBroadcasts
 import com.phoenix.launcher.audio.AudioPathConfig
@@ -52,6 +54,9 @@ class PhoenixLauncherApp : Application() {
     /** One automatic AA receiver launch per process; see [AaAutoLaunchGate]. */
     val aaAutoLaunch = AaAutoLaunchGate()
 
+    /** Ensures `com.phoenix.hvacbar` is revived on boot and after every sleep/wake without looping. */
+    val hvacBarEnsure = HvacBarEnsureGate()
+
     lateinit var toolkit: FytToolkit
         private set
     lateinit var settingsRepository: SettingsRepository
@@ -90,10 +95,12 @@ class PhoenixLauncherApp : Application() {
             sendCommand = { send(it, "audio source select") },
             onTransition = { AudioPathBroadcasts.send(this, it.audioReady, settings.value.aaReceiverPackage) },
             log = { Log.i(TAG, it) },
+            shouldSelectSource = { needsAuxPress(sourceName, displayText) },
         )
         registerSystemEvents()
         restartAudioPathOnRebind()
         observeFactorySource()
+        HvacBarStarter.requestShow(this, "app start")
     }
 
     @Volatile private var sourceName: String = ""
@@ -182,11 +189,18 @@ class PhoenixLauncherApp : Application() {
         Log.i(TAG, "system event $action")
         when {
             action == Intent.ACTION_SCREEN_ON -> {
+                hvacBarEnsure.arm()
+                HvacBarStarter.requestShow(this, "screen on")
                 AudioPathService.start(this)
                 audioPath.start()
             }
-            AudioPathBroadcasts.isAccOn(action) -> scheduleWakeSelect()
+            AudioPathBroadcasts.isAccOn(action) -> {
+                hvacBarEnsure.arm()
+                HvacBarStarter.requestShow(this, "acc on")
+                scheduleWakeSelect()
+            }
             action == Intent.ACTION_SCREEN_OFF || AudioPathBroadcasts.isAccOff(action) -> {
+                hvacBarEnsure.arm()
                 wakeJob?.cancel()
                 wakeLaunchJob?.cancel()
                 audioPath.reset()
@@ -200,6 +214,7 @@ class PhoenixLauncherApp : Application() {
         audioPath.reset()
         wakeJob = appScope.launch {
             delay(WAKE_SELECT_DELAY_MS)
+            HvacBarStarter.requestShow(this@PhoenixLauncherApp, "acc wake")
             AudioPathService.start(this@PhoenixLauncherApp)
             audioPath.restart()
         }
