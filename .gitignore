@@ -19,6 +19,6 @@ keystore.properties
 .DS_Store
 Thumbs.db
 
-# Captures / logs from the truck (keep committed ones under docs/captures)
+# Captures / logs / vendor dumps pulled from the truck (kept locally only)
 captures/*.jsonl
-!docs/captures/**
+docs/captures/
