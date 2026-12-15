@@ -73,6 +73,13 @@ fun DebugScreen(rt: MockRuntime) {
                 steps = 29,
             )
 
+            Section("Radio and hands-free")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = rt::cycleSource, enabled = accOn) { Text("Next source") }
+                Button(onClick = { rt.radio.updateRds("Phoenix FM • Night drive") }, enabled = accOn) { Text("Update RDS") }
+                Button(onClick = { rt.bt.incomingCall() }, enabled = accOn) { Text("Incoming call") }
+            }
+
             Section("Climate state (vehicle side)")
             Text(describe(state), fontFamily = FontFamily.Monospace)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -14,6 +14,7 @@ import com.phoenix.fytipc.FytToolkit
 import com.phoenix.fytipc.MainCodes
 import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.fytipc.Modules
+import com.phoenix.fytipc.bt.BtCallState
 import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.launcher.host.AaAutoLaunchGate
 import com.phoenix.launcher.host.HvacBarEnsureGate
@@ -23,6 +24,8 @@ import com.phoenix.launcher.audio.AudioPathBroadcasts
 import com.phoenix.launcher.audio.AudioPathConfig
 import com.phoenix.launcher.audio.AudioPathService
 import com.phoenix.launcher.audio.AudioPathStateMachine
+import com.phoenix.launcher.phone.PhoneRepository
+import com.phoenix.launcher.radio.RadioRepository
 import com.phoenix.launcher.settings.DataStoreSettingsRepository
 import com.phoenix.launcher.settings.LauncherSettings
 import com.phoenix.launcher.settings.SettingsRepository
@@ -36,6 +39,7 @@ import com.phoenix.launcher.vehicle.VehicleDiagnostics
 import com.phoenix.launcher.vehicle.retryForever
 import com.phoenix.launcher.vehicle.trySend
 import com.phoenix.launcher.vehicle.updatesOf
+import com.phoenix.uitheme.PanelLaunch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,12 +48,17 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Process-wide object graph. The toolkit connection, settings and the audio-path state machine are created
@@ -68,6 +77,11 @@ class PhoenixLauncherApp : Application() {
 
     lateinit var toolkit: FytToolkit
         private set
+    lateinit var radio: RadioRepository
+        private set
+    lateinit var phone: PhoneRepository
+        private set
+    private var tunerRequested = false
     lateinit var settingsRepository: SettingsRepository
         private set
     lateinit var settings: StateFlow<LauncherSettings>
@@ -90,6 +104,8 @@ class PhoenixLauncherApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The native game service must not start a second vehicle client or boot audio job.
+        if (Application.getProcessName() == "$packageName:doom") return
         toolkit = try {
             FytToolkit.connect(this)
         } catch (t: Throwable) {
@@ -100,6 +116,8 @@ class PhoenixLauncherApp : Application() {
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, LauncherSettings.platformDefaults())
         recorder = CaptureRecorder(appScope, toolkit, { getExternalFilesDir("captures") }, { settings.value.vehicleProfile }, ::logW)
         diagnostics = VehicleDiagnostics(appScope, toolkit, ::logW)
+        radio = RadioRepository(appScope, toolkit, settings, dashboard, ::send)
+        phone = PhoneRepository(appScope, toolkit)
         updater = GithubReleasesUpdater(this, BuildConfig.UPDATE_OWNER, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME, UpdateAsset.LAUNCHER)
         hvacBarUpdater = GithubReleasesUpdater(
             this,
@@ -118,13 +136,36 @@ class PhoenixLauncherApp : Application() {
             sendCommand = { send(it, "audio source select") },
             onTransition = { AudioPathBroadcasts.send(this, it.audioReady, settings.value.aaReceiverPackage) },
             log = { Log.i(TAG, it) },
-            shouldSelectSource = { needsAuxPress(sourceName, displayText) },
+            shouldSelectSource = { !tunerRequested && !phone.state.value.inCall && needsAuxPress(sourceName, displayText) },
         )
         registerSystemEvents()
         restartAudioPathOnRebind()
         observeDashboard()
+        observeCalls()
         HvacBarStarter.requestShow(this, "app start")
     }
+
+    private fun observeCalls() {
+        appScope.launch {
+            // Number, timer and contact updates must never reopen a dismissed panel.
+            phone.state.map { it.callState }.distinctUntilChanged().collect { call ->
+                if (shouldOpenPhone(call, projecting.value)) {
+                    cancelAutomaticLaunch()
+                    PanelLaunch.watch(this@PhoenixLauncherApp, PanelLaunch.PHONE)
+                    runCatching { startActivity(PanelLaunch.intent(PanelLaunch.PHONE)) }
+                        .onFailure { logW("Could not open incoming call panel") }
+                }
+            }
+        }
+    }
+
+    fun cancelAutomaticLaunch() {
+        aaAutoLaunch.cancel()
+        wakeLaunchJob?.cancel()
+    }
+
+    fun keepTuner() { tunerRequested = true }
+    fun allowAux() { tunerRequested = false }
 
     private val _dashboard = MutableStateFlow(DashboardState())
     val dashboard = _dashboard.asStateFlow()
@@ -170,19 +211,22 @@ class PhoenixLauncherApp : Application() {
      * Steps the factory AM/FM button until an FM band is active. `com.syu.ms` opens the factory
      * source screen automatically on the source change, without needing the disabled `com.syu.radio` app.
      */
-    suspend fun selectFmRadio(commands: List<ModuleCommand>, note: String) {
+    suspend fun selectFmRadio(commands: List<ModuleCommand>, note: String, watch: () -> Unit) {
         if (commands.isEmpty()) return
-        if (isFmSource(sourceName)) {
-            Log.i(TAG, "$note: already on $sourceName; sending AM/FM to show factory source screen")
-            sendSource(commands, note)
-            return
-        }
+        // The first cached CAN frame can arrive before the control connection is ready.
+        // Wait for both, then check the live band so opening the controls never cycles it.
+        withTimeoutOrNull(4_000) {
+            radio.enabled.first { it }
+            dashboard.first { it.source.isNotBlank() }
+        } ?: return
+        if (dashboard.value.band != null) return
         var presses = 0
-        while (presses < MAX_FM_PRESSES && !isFmSource(sourceName)) {
+        while (presses < MAX_FM_PRESSES && !isFmSource(sourceName) && radio.enabled.value && !phone.state.value.inCall) {
             val beforeSource = sourceName
             val beforeDisplay = displayText
             Log.i(TAG, "$note: source=$beforeSource display=$beforeDisplay; sending AM/FM")
-            sendSource(commands, note)
+            watch()
+            if (!sendSource(commands, note)) return
             presses++
             val deadline = SystemClock.uptimeMillis() + SOURCE_CHANGE_TIMEOUT_MS
             while (SystemClock.uptimeMillis() < deadline && sourceName == beforeSource && displayText == beforeDisplay) {
@@ -202,13 +246,13 @@ class PhoenixLauncherApp : Application() {
      * Sends a SYNC button sequence. A press is followed by its release after
      * [AudioPathStateMachine.SOURCE_BUTTON_HOLD_MS].
      */
-    suspend fun sendSource(commands: List<ModuleCommand>, note: String): Boolean {
+    suspend fun sendSource(commands: List<ModuleCommand>, note: String): Boolean = withContext(NonCancellable) {
         var ok = true
         commands.forEachIndexed { index, command ->
             if (index > 0) delay(AudioPathStateMachine.SOURCE_BUTTON_HOLD_MS)
             ok = send(command, note) && ok
         }
-        return ok
+        ok
     }
 
     private var wakeJob: Job? = null
@@ -225,6 +269,7 @@ class PhoenixLauncherApp : Application() {
                 audioPath.start()
             }
             AudioPathBroadcasts.isAccOn(action) -> {
+                allowAux()
                 _tripStart.value = SystemClock.elapsedRealtime()
                 hvacBarEnsure.arm()
                 HvacBarStarter.requestShow(this, "acc on")
@@ -262,7 +307,7 @@ class PhoenixLauncherApp : Application() {
     /** Opens Android Auto after the phone has had time to return to the USB bus. */
     private fun launchReceiverAfterWake() {
         val host = PackageAaHost(this, { settings.value }, { audioPath.state.value.audioReady })
-        if (!host.isInstalled()) return
+        if (!host.isInstalled() || tunerRequested || phone.state.value.inCall) return
         val started = host.launch()
         Log.i(TAG, "wake Android Auto launch started=$started")
     }
@@ -340,6 +385,9 @@ class PhoenixLauncherApp : Application() {
         private const val MAX_FM_PRESSES = 3
         private const val SOURCE_CHANGE_TIMEOUT_MS = 1_500L
         private const val AFTER_CHANGE_SETTLE_MS = 250L
+
+        internal fun shouldOpenPhone(call: BtCallState, projecting: Boolean): Boolean =
+            call == BtCallState.RING && !projecting
 
         internal fun isFmSource(sourceName: String): Boolean =
             sourceName.trim().startsWith("FM", ignoreCase = true)

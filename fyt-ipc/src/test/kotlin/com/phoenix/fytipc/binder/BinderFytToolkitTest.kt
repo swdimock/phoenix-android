@@ -10,6 +10,7 @@ import com.phoenix.fytipc.ConnectionState
 import com.phoenix.fytipc.ModuleUpdate
 import com.phoenix.fytipc.Modules
 import com.phoenix.fytipc.SyuBinder
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -90,7 +91,8 @@ class BinderFytToolkitTest {
 
         val got = CopyOnWriteArrayList<ModuleUpdate>()
         val all = CopyOnWriteArrayList<ModuleUpdate>()
-        val allJob = launch(Dispatchers.IO) { t.allUpdates.collect { all += it } }
+        // This SharedFlow has no replay. Subscribe before the first push, even on a busy test worker.
+        val allJob = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { t.allUpdates.collect { all += it } }
         val job = launch(Dispatchers.IO) { t.canbus.updates(27, 28).collect { got += it } }
 
         awaitUntil("replay") { got.size == 1 }

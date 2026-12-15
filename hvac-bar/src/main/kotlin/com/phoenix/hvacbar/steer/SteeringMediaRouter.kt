@@ -13,16 +13,19 @@ import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.fytipc.steer.SteeringWheelKey
 import com.phoenix.hvacbar.barApp
 import com.phoenix.uitheme.HVAC_BAR_HEIGHT_PX
+import com.phoenix.uitheme.PanelLaunch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Routes steering-wheel media keys:
  * - Next / previous go to Android Auto while projection is in front; otherwise the factory tuner keeps them.
- * - MEDIA toggles between Android Auto (SYNC / AUX) and the factory source screen on FM radio.
+ * - MEDIA toggles between Android Auto (SYNC / AUX) and the Phoenix radio panel.
  */
 class SteeringMediaRouter(
     private val context: Context,
@@ -129,10 +132,7 @@ class SteeringMediaRouter(
         }
     }
 
-    /**
-     * Leaves the factory source screen in front and steps AM/FM until an FM band is active.
-     * `com.syu.ms` opens `PAFordCarSyncActi` automatically on source changes.
-     */
+    /** Let the factory source activity settle before opening Phoenix. Only the router tunes here. */
     private fun switchToFmRadio() {
         toggleJob?.cancel()
         currentTarget = MediaTarget.FM
@@ -152,6 +152,11 @@ class SteeringMediaRouter(
                 TAG,
                 "MEDIA switched to FM; source=$sourceName display=$displayText presses=$presses foreground=${foregroundPackage()}",
             )
+            val foreground = foregroundPackage()
+            if (canShowRadio(foreground)) {
+                runCatching { context.startActivity(PanelLaunch.intent(PanelLaunch.RADIO)) }
+                    .onFailure { Log.w(TAG, "Phoenix Radio unavailable", it) }
+            }
         }
     }
 
@@ -215,7 +220,8 @@ class SteeringMediaRouter(
         }
     }
 
-    private suspend fun sendCommands(commands: List<ModuleCommand>, label: String) {
+    // A rapid second MEDIA key may cancel the toggle, but never strand a SYNC key down.
+    private suspend fun sendCommands(commands: List<ModuleCommand>, label: String) = withContext(NonCancellable) {
         val toolkit = context.barApp.toolkit
         commands.forEachIndexed { index, command ->
             if (index > 0) delay(SOURCE_HOLD_MS)
@@ -278,7 +284,7 @@ class SteeringMediaRouter(
     companion object {
         private const val TAG = "HvacBarSteer"
         internal const val AA_PACKAGE = "com.andrerinas.headunitrevived"
-        internal const val LAUNCHER_PACKAGE = "com.phoenix.launcher"
+        internal const val LAUNCHER_PACKAGE = PanelLaunch.LAUNCHER
         internal const val RADIO_PACKAGE = "com.syu.radio"
         internal const val SOURCE_PACKAGE = "com.syu.canbus"
         private const val PROJECTION_ACTIVITY = "com.andrerinas.openheadunit.aap.AapProjectionActivity"
@@ -296,6 +302,9 @@ class SteeringMediaRouter(
         private const val MAX_AUX_PRESSES = 2
         private const val SOURCE_HOLD_MS = 200L
         private val MEDIA_SCREENS = setOf(RADIO_PACKAGE, SOURCE_PACKAGE)
+
+        internal fun canShowRadio(foreground: String?): Boolean =
+            foreground == AA_PACKAGE || foreground == LAUNCHER_PACKAGE || foreground in MEDIA_SCREENS
 
         internal fun isFmSource(sourceName: String): Boolean =
             sourceName.trim().startsWith("FM", ignoreCase = true)

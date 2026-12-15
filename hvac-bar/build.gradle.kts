@@ -12,8 +12,8 @@ android {
         applicationId = "com.phoenix.hvacbar"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 7
+        versionName = "0.3.0"
     }
 
     buildFeatures {

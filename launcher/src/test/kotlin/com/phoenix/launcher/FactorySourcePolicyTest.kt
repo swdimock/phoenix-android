@@ -1,9 +1,19 @@
 package com.phoenix.launcher
 
 import com.google.common.truth.Truth.assertThat
+import com.phoenix.fytipc.bt.BtCallState
 import org.junit.Test
 
 class FactorySourcePolicyTest {
+
+    @Test
+    fun onlyRingingOutsideProjectionRequestsThePhonePanel() {
+        for (call in BtCallState.entries) {
+            assertThat(PhoenixLauncherApp.shouldOpenPhone(call, projecting = true)).isFalse()
+            assertThat(PhoenixLauncherApp.shouldOpenPhone(call, projecting = false))
+                .isEqualTo(call == BtCallState.RING)
+        }
+    }
 
     @Test
     fun fmSourceDetection() {

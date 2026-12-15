@@ -41,6 +41,24 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun dashboardShortcutsDoNotLaunchGamesFromBootOrIntents() = runTest {
+        val repo = FakeRepository()
+        val vm = LauncherViewModel(repo, SavedStateHandle())
+        assertThat(LauncherMode.entries.map { it.name })
+            .containsExactly("AA", "RADIO", "PHONE", "SETTINGS", "DOOM").inOrder()
+        assertThat(LauncherMode.startupModes).doesNotContain(LauncherMode.DOOM)
+        vm.setDefaultMode(LauncherMode.DOOM)
+        vm.showPanel(LauncherMode.DOOM)
+        assertThat(vm.mode.value).isEqualTo(LauncherMode.AA)
+        assertThat(repo.settings.value.defaultMode).isEqualTo(LauncherMode.AA)
+        assertThat(LauncherMode.requestedPanel("RADIO", false)).isEqualTo(LauncherMode.RADIO)
+        assertThat(LauncherMode.requestedPanel("PHONE", false)).isEqualTo(LauncherMode.PHONE)
+        assertThat(LauncherMode.requestedPanel("RADIO", true)).isNull()
+        assertThat(LauncherMode.requestedPanel("DOOM", false)).isNull()
+        assertThat(LauncherMode.requestedPanel("AA", false)).isNull()
+    }
+
+    @Test
     fun defaultIsAndroidAuto() = runTest {
         val vm = LauncherViewModel(FakeRepository(), SavedStateHandle())
         assertThat(vm.mode.value).isEqualTo(LauncherMode.AA)

@@ -12,12 +12,13 @@ import com.phoenix.fytipc.Modules
 import com.phoenix.fytipc.log.FrameLogEntry
 import com.phoenix.fytipc.log.FrameLogReplayer
 import com.phoenix.fytipc.profile.ClimateCodec
-import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.fytipc.profile.VehicleProfiles
 import com.phoenix.fytipc.profile.Wk2ReferenceProfile
 import com.phoenix.mocksyums.server.ModuleBinder
 import com.phoenix.mocksyums.server.ToolkitBinder
 import com.phoenix.mocksyums.sim.AudioPathSimulator
+import com.phoenix.mocksyums.sim.BtSimulator
+import com.phoenix.mocksyums.sim.RadioSimulator
 import com.phoenix.mocksyums.sim.RawFrameGenerator
 import com.phoenix.mocksyums.sim.VehicleSimulator
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,8 @@ class MockRuntime private constructor(private val context: Context) {
 
     val vehicle = VehicleSimulator(profile, codec, ::publish)
     val audio = AudioPathSimulator(scope, profile, ::publish)
+    val radio = RadioSimulator(scope, profile, ::publish)
+    val bt = BtSimulator(scope, ::publish)
     private val rawFrames = RawFrameGenerator(scope, { vehicle.state.value }, ::publish)
 
     private val _clients = MutableStateFlow(0)
@@ -81,8 +84,16 @@ class MockRuntime private constructor(private val context: Context) {
     }
 
     private fun onCommand(cmd: ModuleCommand) {
-        val effect = if (_accOn.value && cmd.module == Modules.CANBUS) vehicle.onCommand(cmd) else null
+        if (!_accOn.value) return
+        if (cmd.module == Modules.BT) {
+            bt.onCommand(cmd)
+            return // Never log dial strings, PINs or DTMF.
+        }
         audio.onCommand(cmd)
+        val accepted = cmd != profile.audioSourceSelectCommand || audio.audible.value
+        val radioKey = accepted && radio.onCommand(cmd)
+        if (radioKey && audio.audible.value != radio.isAux) audio.forceAudible(radio.isAux)
+        val effect = if (!radioKey && accepted && cmd.module == Modules.CANBUS) vehicle.onCommand(cmd) else null
         val line = "${Modules.name(cmd.module)} cmd(${cmd.code}, ${cmd.ints?.contentToString()})" +
             (effect?.let { " -> $it" } ?: "")
         Log.i(TAG, line)
@@ -100,6 +111,8 @@ class MockRuntime private constructor(private val context: Context) {
         publishCapabilities()
         vehicle.publishAll()
         audio.coldBoot()
+        radio.coldBoot()
+        bt.coldBoot()
         rawFrames.start()
     }
 
@@ -123,7 +136,6 @@ class MockRuntime private constructor(private val context: Context) {
         // MAIN 40 = outside temp, status-bar packing: bit 28 set means Fahrenheit, tenths offset by 1000.
         // 720 tenths = 72.0 °F.
         publish(ModuleUpdate(Modules.MAIN, 40, intArrayOf(0x10000000 or (1000 + 720))))
-        publish(ModuleUpdate(Modules.CANBUS, FordF150Profile.VOLUME, intArrayOf(12)))
         publish(ModuleUpdate(Modules.CANBUS, CanbusCodes.U_GPS_ANGLE, intArrayOf(315)))
     }
 
@@ -131,6 +143,8 @@ class MockRuntime private constructor(private val context: Context) {
     fun accOff() {
         if (!_accOn.compareAndSet(true, false)) return
         rawFrames.stop()
+        radio.sleep()
+        bt.sleep()
         audio.sleep()
         broadcastToOurApps(MockSyuDebug.ACTION_ACC_OFF)
     }
@@ -148,7 +162,16 @@ class MockRuntime private constructor(private val context: Context) {
     }
 
     /** Restarts the boot race without an ACC cycle (applies a changed boot delay). */
-    fun rebootAudio() = audio.coldBoot()
+    fun rebootAudio() {
+        if (!_accOn.value) return
+        radio.coldBoot()
+        audio.coldBoot()
+    }
+
+    fun cycleSource() {
+        radio.cycleSource()
+        audio.forceAudible(radio.isAux)
+    }
 
     /** Replays `files/capture.jsonl` if present, else the bundled sample. */
     fun replayCapture() {

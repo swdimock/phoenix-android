@@ -94,15 +94,15 @@ internal fun NowPlaying(
 
 /** A read-only analog dial: the factory tuner owns station changes. */
 @Composable
-private fun TunerScale(frequency: Float, fm: Boolean) {
+internal fun TunerScale(frequency: Float, fm: Boolean, compact: Boolean = false) {
     val palette = PhoenixTheme.palette
     val measurer = rememberTextMeasurer()
     val style = TextStyle(fontFamily = DisplayFont, fontSize = 16.sp, color = palette.textMuted)
-    Canvas(Modifier.fillMaxWidth().height(94.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(if (compact) 74.dp else 94.dp)) {
         val low = if (fm) 87.5f else 500f
         val high = if (fm) 108.5f else 1750f
         fun x(value: Float) = (value - low) / (high - low) * size.width
-        val base = 56.dp.toPx()
+        val base = (if (compact) 42.dp else 56.dp).toPx()
         val step = if (fm) 0.2f else 10f
         val first = if (fm) 88 else 500
         val count = if (fm) 100 else 125
@@ -123,7 +123,7 @@ private fun TunerScale(frequency: Float, fm: Boolean) {
             if (major && (fm || i % 20 == 0)) {
                 val label = measurer.measure(value.toInt().toString(), style)
                 val left = (pos - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
-                drawText(label, topLeft = Offset(left, base + 10.dp.toPx()))
+                drawText(label, topLeft = Offset(left, base + (if (compact) 5.dp else 10.dp).toPx()))
             }
         }
         val pointer = x(frequency)

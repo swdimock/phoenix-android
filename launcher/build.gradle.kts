@@ -12,8 +12,11 @@ android {
         applicationId = "com.phoenix.launcher"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 7
+        versionName = "0.3.0"
+
+        // Don't advertise 32-bit x86 support from unrelated transitive libraries.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
 
         // Self-update source: -Pphoenix.update.owner=<owner> -Pphoenix.update.repo=<repo>. Empty disables updates.
         val updateOwner = providers.gradleProperty("phoenix.update.owner").getOrElse("")
@@ -40,12 +43,14 @@ android {
 }
 
 dependencies {
+    implementation(project(":doom"))
     implementation(project(":fyt-ipc"))
     implementation(project(":ui-theme"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.datastore.preferences)

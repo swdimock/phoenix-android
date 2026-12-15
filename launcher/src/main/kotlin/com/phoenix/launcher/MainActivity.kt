@@ -26,12 +26,13 @@ import androidx.lifecycle.lifecycleScope
 import com.phoenix.launcher.audio.AudioPathService
 import com.phoenix.launcher.host.AaLaunchExtras
 import com.phoenix.launcher.host.AaHost
-import com.phoenix.launcher.host.ExternalApp
+import com.phoenix.launcher.doom.DoomPane
 import com.phoenix.launcher.host.HvacBarStarter
 import com.phoenix.launcher.host.PackageAaHost
-import com.phoenix.launcher.host.VendorApp
 import com.phoenix.launcher.mode.LauncherMode
 import com.phoenix.launcher.mode.LauncherViewModel
+import com.phoenix.launcher.phone.PhonePane
+import com.phoenix.launcher.radio.RadioPane
 import com.phoenix.launcher.settings.AaTransport
 import com.phoenix.launcher.settings.LauncherSettings
 import com.phoenix.launcher.ui.Dashboard
@@ -45,6 +46,7 @@ import com.phoenix.launcher.ui.theme.LauncherTheme
 import com.phoenix.launcher.ui.theme.ThemeRepository
 import com.phoenix.uitheme.AccentPreset
 import com.phoenix.uitheme.LauncherHomeBroadcast
+import com.phoenix.uitheme.PanelLaunch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -52,10 +54,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * HOME activity. Shows the mode switcher and hands AA / Radio / Phone to external apps. On a fresh start
- * (boot, or relaunch after the vendor service force-stopped us) it immediately opens the default mode.
- */
+/** HOME dashboard and in-process panels. Only Android Auto launches an external app. */
 class MainActivity : ComponentActivity() {
 
     private val app get() = launcherApp
@@ -64,12 +63,12 @@ class MainActivity : ComponentActivity() {
     private val aaHost: AaHost by lazy {
         PackageAaHost(this, { app.settings.value }, { app.audioPath.state.value.audioReady })
     }
-    private val phone: ExternalApp by lazy { VendorApp(this, PHONE_PACKAGE, VENDOR_PREFIX, listOf("Phone", "Bluetooth")) }
     private val themeRepository by lazy { ThemeRepository(this) }
 
     /** Recheck the installed HVAC version after returning from the updater. */
     private val resumeTick = mutableIntStateOf(0)
     private var sourceJob: Job? = null
+    private var bootJob: Job? = null
     private var restoreProjection = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,8 +79,11 @@ class MainActivity : ComponentActivity() {
         hideStockClimateStrip()
         AudioPathService.start(this)
 
-        if (savedInstanceState == null) {
-            lifecycleScope.launch {
+        val shortcut = requestedPanel(intent)
+        if (savedInstanceState == null && shortcut != null) {
+            openShortcut(shortcut)
+        } else if (savedInstanceState == null) {
+            bootJob = lifecycleScope.launch {
                 val bootMode = viewModel.mode.filterNotNull().first()
                 // AA waits for the audio path (ready or timed out) below; other modes open right away.
                 if (bootMode == LauncherMode.AA) {
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch { themeRepository.preset.collect(themeRepository::broadcast) }
 
-        val coldStart = savedInstanceState == null
+        val coldStart = savedInstanceState == null && shortcut == null
         setContent {
             val preset by themeRepository.preset.collectAsState(initial = AccentPreset.DEFAULT)
             LauncherTheme(preset) {
@@ -114,6 +116,9 @@ class MainActivity : ComponentActivity() {
                     LauncherScreen(
                         panel, audio, connection, onSelectMode = ::select, onHome = ::showHome,
                         home = { Home(mode, it) }, settings = { SettingsPane() },
+                        radio = { RadioPane(app.radio, onSourceChange = ::watchRadio) },
+                        phone = { PhonePane(app.phone) },
+                        doom = { DoomPane() },
                     )
                     SplashOverlay(show = coldStart)
                 }
@@ -124,11 +129,34 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) showHome()
+        else requestedPanel(intent)?.let(::openShortcut)
     }
 
-    private fun showHome() {
-        app.aaAutoLaunch.cancel()
+    private fun requestedPanel(intent: Intent) = LauncherMode.requestedPanel(
+        intent.getStringExtra(PanelLaunch.MODE), intent.hasCategory(Intent.CATEGORY_HOME),
+    )
+
+    private fun cancelPendingLaunches() {
+        bootJob?.cancel()
+        sourceJob?.cancel()
+        app.cancelAutomaticLaunch()
         restoreProjection = false
+    }
+
+    private fun openShortcut(panel: LauncherMode) {
+        // A one-shot factory-screen recovery must not cancel an in-flight band selection.
+        if (panel == LauncherMode.RADIO && viewModel.panel.value == panel) return
+        cancelPendingLaunches()
+        // The steering router already selected FM. Replaying AM/FM here would cycle bands.
+        if (panel == LauncherMode.RADIO) app.keepTuner()
+        viewModel.showPanel(panel)
+    }
+
+    private fun watchRadio() = PanelLaunch.watch(this, PanelLaunch.RADIO)
+
+    private fun showHome() {
+        cancelPendingLaunches()
+        PanelLaunch.cancel(this)
         viewModel.showPanel(null)
     }
 
@@ -166,7 +194,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun select(mode: LauncherMode) {
-        app.aaAutoLaunch.cancel()
+        cancelPendingLaunches()
+        PanelLaunch.cancel(this)
         enter(mode)
     }
 
@@ -177,6 +206,7 @@ class MainActivity : ComponentActivity() {
         when (mode) {
             LauncherMode.AA -> {
                 if (!aaHost.launch()) return viewModel.showPanel(mode)
+                app.allowAux()
                 restoreProjection = true
                 sourceJob?.cancel()
                 sourceJob = lifecycleScope.launch {
@@ -196,14 +226,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LauncherMode.RADIO -> {
-                if (profile.audioSourceRadioCommands.isEmpty()) return viewModel.showPanel(mode)
-                sourceJob?.cancel()
+                viewModel.showPanel(mode)
+                if (profile.audioSourceRadioCommands.isEmpty()) return
+                app.keepTuner()
                 sourceJob = lifecycleScope.launch {
-                    app.selectFmRadio(profile.audioSourceRadioCommands, "enter Radio")
+                    app.selectFmRadio(profile.audioSourceRadioCommands, "enter Radio", ::watchRadio)
                 }
+                return
             }
-            LauncherMode.PHONE -> if (!phone.launch()) return viewModel.showPanel(mode)
-            LauncherMode.SETTINGS -> return viewModel.showPanel(mode)
+            LauncherMode.PHONE, LauncherMode.SETTINGS -> return viewModel.showPanel(mode)
+            LauncherMode.DOOM -> {
+                viewModel.showPanel(mode)
+                app.allowAux()
+                sourceJob = lifecycleScope.launch {
+                    app.audioPath.state.first { it.audioReady }
+                    if (!app.phone.state.value.inCall && PhoenixLauncherApp.needsAuxPress(
+                            app.dashboard.value.source, app.dashboard.value.display,
+                        )
+                    ) {
+                        PanelLaunch.watch(this@MainActivity, null)
+                        app.selectAuxIfNeeded(profile.audioSourceSelectCommands, "enter DOOM")
+                    }
+                }
+                return
+            }
         }
         viewModel.selectMode(mode)
     }
@@ -257,8 +303,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val PHONE_PACKAGE = "com.syu.bt"
-        const val VENDOR_PREFIX = "com.syu."
         const val HVAC_BAR_PACKAGE = "com.phoenix.hvacbar"
     }
 }

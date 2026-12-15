@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -70,10 +72,11 @@ fun Dashboard(
 @Composable
 private fun Instruments(state: DashboardState, tripStart: Long?, modifier: Modifier) {
     val owner = LocalLifecycleOwner.current
-    val now by produceState(SystemClock.elapsedRealtime(), owner) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = SystemClock.elapsedRealtime()
+                now = SystemClock.elapsedRealtime()
                 delay(1_000)
             }
         }

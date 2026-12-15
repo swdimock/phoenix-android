@@ -4,7 +4,6 @@ import com.phoenix.fytipc.MockSyuDebug
 import com.phoenix.fytipc.ModuleCommand
 import com.phoenix.fytipc.ModuleUpdate
 import com.phoenix.fytipc.Modules
-import com.phoenix.fytipc.profile.FordF150Profile
 import com.phoenix.fytipc.profile.VehicleProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -101,13 +100,6 @@ class AudioPathSimulator(
     private fun setAudible(value: Boolean) {
         _audible.value = value
         publish(ModuleUpdate(MockSyuDebug.MODULE, MockSyuDebug.AUDIBLE, intArrayOf(if (value) 1 else 0)))
-        // Reproduce the two source/display pairs captured on the F-150. Only the emulator emits samples.
-        if (profile == FordF150Profile) {
-            val source = if (value) "SYNC" else "FM1"
-            val display = if (value) "AUX" else "96.3"
-            publish(ModuleUpdate(Modules.CANBUS, FordF150Profile.SOURCE_NAME, strings = arrayOf(source)))
-            publish(ModuleUpdate(Modules.CANBUS, FordF150Profile.DISPLAY_TEXT, strings = arrayOf(display)))
-        }
     }
 
     companion object {

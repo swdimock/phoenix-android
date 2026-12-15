@@ -37,6 +37,7 @@ class BarService : Service() {
     private var owner: OverlayLifecycleOwner? = null
     private val main = Handler(Looper.getMainLooper())
     private var lastForeground: String? = null
+    private var lastActivity: String? = null
     private val steerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val steering = SteeringMediaRouter(this, steerScope)
     private val pollPlacement = object : Runnable {
@@ -105,6 +106,7 @@ class BarService : Service() {
     private fun applyPlacement() {
         val view = overlay ?: return
         val foreground = foregroundPackage()
+        HomeReceiver.recoverPanel(foreground, lastActivity)
         steering.onForeground(foreground)
         val stockVisible = foreground != null &&
             foreground != packageName &&
@@ -125,6 +127,7 @@ class BarService : Service() {
             events.getNextEvent(event)
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED && event.timeStamp >= lastTime) {
                 last = event.packageName
+                lastActivity = event.className
                 lastTime = event.timeStamp
             }
         }

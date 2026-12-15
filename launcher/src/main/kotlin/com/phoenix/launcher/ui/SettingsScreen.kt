@@ -66,7 +66,7 @@ fun SettingsScreen(
     ) {
         item {
             Section("Start in") {
-                ChoiceRow(LauncherMode.entries, settings.defaultMode, { it.label }, actions::setDefaultMode)
+                ChoiceRow(LauncherMode.startupModes, settings.defaultMode, { it.label }, actions::setDefaultMode)
             }
         }
         item { ThemeSettingsSection() }

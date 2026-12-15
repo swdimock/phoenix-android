@@ -3,10 +3,12 @@ package com.phoenix.launcher.vehicle
 import com.phoenix.fytipc.FytToolkit
 import com.phoenix.fytipc.MockSyuDebug
 import com.phoenix.fytipc.ModuleUpdate
+import com.phoenix.fytipc.Modules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -27,6 +29,7 @@ class VehicleDiagnostics(scope: CoroutineScope, toolkit: FytToolkit, log: (Strin
     init {
         scope.launch {
             toolkit.allUpdates
+                .filterNot { it.module == Modules.BT }
                 .retryForever(RETRY_MS) { log("allUpdates failed: $it") }
                 .collect { u -> _recent.update { (listOf(u) + it).take(RECENT_LIMIT) } }
         }

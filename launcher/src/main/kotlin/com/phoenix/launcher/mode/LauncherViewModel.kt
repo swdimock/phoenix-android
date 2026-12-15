@@ -35,13 +35,14 @@ class LauncherViewModel(
         .map(LauncherMode::parse)
         .stateIn(viewModelScope, SharingStarted.Eagerly, LauncherMode.parse(savedState[KEY_MODE]))
 
-    /** Null for Home, SETTINGS for configuration, or the destination that couldn't be opened. */
+    /** Null for Home, AA for receiver recovery, otherwise a full-height launcher panel. */
     val panel = savedState.getStateFlow<LauncherMode?>(KEY_PANEL, null)
 
     init {
         if (savedState.get<String>(KEY_MODE) == null) {
             viewModelScope.launch {
-                val default = repository.settings.first().defaultMode
+                val default = repository.settings.first().defaultMode.takeIf { it in LauncherMode.startupModes }
+                    ?: LauncherMode.AA
                 if (savedState.get<String>(KEY_MODE) == null) savedState[KEY_MODE] = default.name
             }
         }
@@ -56,7 +57,9 @@ class LauncherViewModel(
         savedState[KEY_PANEL] = panel
     }
 
-    fun setDefaultMode(mode: LauncherMode) = edit { it.copy(defaultMode = mode) }
+    fun setDefaultMode(mode: LauncherMode) {
+        if (mode in LauncherMode.startupModes) edit { it.copy(defaultMode = mode) }
+    }
     fun setVehicleProfile(id: String) = edit { it.copy(vehicleProfileId = id) }
     fun setAudioReadyTimeout(ms: Long) = edit { it.copy(audioReadyTimeoutMs = ms) }
     fun setAaReceiverPackage(pkg: String) = edit {

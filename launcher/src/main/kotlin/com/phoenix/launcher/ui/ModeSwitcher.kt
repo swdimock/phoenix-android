@@ -22,34 +22,41 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoenix.launcher.R
 import com.phoenix.launcher.mode.LauncherMode
 import com.phoenix.uitheme.DisplayFont
 
-/** Keep all four shortcuts within reach, just above the climate strip. */
+/** Five shortcuts immediately above the climate strip. Only sources have lamps. */
 @Composable
 fun ModeSwitcher(selected: LauncherMode?, onSelect: (LauncherMode) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         LauncherMode.entries.forEach { mode ->
             GraphiteButton(
                 onClick = { onSelect(mode) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                active = mode == selected && mode != LauncherMode.SETTINGS,
+                active = if (mode == LauncherMode.SETTINGS || mode == LauncherMode.DOOM) null else mode == selected,
             ) {
                 val icon = when (mode) {
                     LauncherMode.AA -> Icons.Filled.Navigation
                     LauncherMode.RADIO -> Icons.Filled.Radio
                     LauncherMode.PHONE -> Icons.Filled.Phone
                     LauncherMode.SETTINGS -> Icons.Filled.Settings
+                    LauncherMode.DOOM -> ImageVector.vectorResource(R.drawable.ic_doom_helmet)
                 }
                 Column(
                     Modifier.padding(bottom = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(52.dp))
-                    Text(mode.label.uppercase(), fontFamily = DisplayFont, fontSize = 17.sp, maxLines = 1)
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(46.dp))
+                    Text(
+                        if (mode == LauncherMode.AA) "AUTO" else mode.label.uppercase(),
+                        fontFamily = DisplayFont, fontSize = 16.sp, maxLines = 1,
+                    )
                 }
             }
         }

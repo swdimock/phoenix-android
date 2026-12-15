@@ -1,6 +1,7 @@
 package com.phoenix.hvacbar.steer
 
 import com.google.common.truth.Truth.assertThat
+import com.phoenix.hvacbar.overlay.HomeReceiver
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.AA_PACKAGE
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.LAUNCHER_PACKAGE
 import com.phoenix.hvacbar.steer.SteeringMediaRouter.Companion.RADIO_PACKAGE
@@ -12,6 +13,25 @@ import com.phoenix.hvacbar.steer.SteeringMediaRouter.MediaTarget
 import org.junit.Test
 
 class SteeringMediaToggleTest {
+
+    @Test
+    fun `FM opens Phoenix from media screens but does not steal focus from a call`() {
+        for (pkg in listOf(AA_PACKAGE, LAUNCHER_PACKAGE, RADIO_PACKAGE, SOURCE_PACKAGE)) {
+            assertThat(SteeringMediaRouter.canShowRadio(pkg)).isTrue()
+        }
+        assertThat(SteeringMediaRouter.canShowRadio("com.syu.bt")).isFalse()
+        assertThat(SteeringMediaRouter.canShowRadio(null)).isFalse()
+    }
+
+    @Test
+    fun `panel recovery only targets the expected vendor screen`() {
+        val sync = "com.syu.carinfo.xp.ziyouguang.PAFordCarSyncActi"
+        assertThat(HomeReceiver.matchesVendor(false, SOURCE_PACKAGE, sync)).isTrue()
+        assertThat(HomeReceiver.matchesVendor(false, SOURCE_PACKAGE, "com.syu.Camera")).isFalse()
+        assertThat(HomeReceiver.matchesVendor(true, SOURCE_PACKAGE, sync)).isFalse()
+        assertThat(HomeReceiver.matchesVendor(true, "com.syu.bt", "com.syu.bt.act.ActBt")).isTrue()
+        assertThat(HomeReceiver.matchesVendor(false, "com.syu.bt", "com.syu.bt.act.ActBt")).isFalse()
+    }
 
     @Test
     fun `MEDIA on Android Auto toggles to FM`() {

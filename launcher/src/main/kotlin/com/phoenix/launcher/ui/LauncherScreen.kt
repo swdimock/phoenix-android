@@ -39,8 +39,12 @@ fun LauncherScreen(
     onHome: () -> Unit,
     home: @Composable (Modifier) -> Unit,
     settings: @Composable () -> Unit,
+    radio: @Composable () -> Unit,
+    phone: @Composable () -> Unit,
+    doom: @Composable () -> Unit,
 ) {
     val palette = PhoenixTheme.palette
+    val compactHeader = panel == LauncherMode.DOOM
     BackHandler(enabled = panel != null, onBack = onHome)
     Column(
         Modifier.fillMaxSize().background(palette.background).padding(bottom = LauncherLayout.HvacBarInset),
@@ -48,14 +52,14 @@ fun LauncherScreen(
         Column(
             Modifier.fillMaxWidth().background(palette.headerBand)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 28.dp, vertical = 20.dp),
+                .padding(horizontal = 28.dp, vertical = if (compactHeader) 8.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (panel == null) {
                 HennesseyBadge()
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                    GraphiteButton(onHome, Modifier.width(148.dp).height(68.dp)) {
+                    GraphiteButton(onHome, Modifier.width(148.dp).height(if (compactHeader) 56.dp else 68.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             Text("HOME", style = MaterialTheme.typography.labelLarge)
@@ -74,7 +78,10 @@ fun LauncherScreen(
         when (panel) {
             null -> home(Modifier.weight(1f))
             LauncherMode.SETTINGS -> Box(Modifier.weight(1f).padding(horizontal = 24.dp)) { settings() }
-            else -> UnavailableDestination(panel, onSelectMode)
+            LauncherMode.AA -> ReceiverUnavailable(onSelectMode)
+            LauncherMode.RADIO -> radio()
+            LauncherMode.PHONE -> phone()
+            LauncherMode.DOOM -> doom()
         }
     }
 }
@@ -88,20 +95,14 @@ internal fun launcherWarning(connection: ConnectionState, audio: AudioPathState)
 }
 
 @Composable
-private fun UnavailableDestination(mode: LauncherMode, onSelect: (LauncherMode) -> Unit) {
-    val message = when (mode) {
-        LauncherMode.AA -> "Android Auto couldn’t open. Check the receiver app and connection in Settings."
-        LauncherMode.PHONE -> "The factory phone app couldn’t open. You can also make calls through Android Auto."
-        LauncherMode.RADIO -> "The selected vehicle profile has no factory radio controls. Check the profile in Settings."
-        LauncherMode.SETTINGS -> return
-    }
+private fun ReceiverUnavailable(onSelect: (LauncherMode) -> Unit) {
+    val message = "Android Auto couldn’t open. Check the receiver app and connection in Settings."
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Text(message, style = MaterialTheme.typography.bodyLarge)
-        BigButton("Try again", { onSelect(mode) }, Modifier.fillMaxWidth())
-        val alternative = if (mode == LauncherMode.PHONE) LauncherMode.AA else LauncherMode.SETTINGS
-        BigButton(alternative.label, { onSelect(alternative) }, Modifier.fillMaxWidth())
+        BigButton("Try again", { onSelect(LauncherMode.AA) }, Modifier.fillMaxWidth())
+        BigButton("Settings", { onSelect(LauncherMode.SETTINGS) }, Modifier.fillMaxWidth())
     }
 }
