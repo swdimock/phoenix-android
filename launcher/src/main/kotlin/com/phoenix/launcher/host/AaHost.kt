@@ -99,9 +99,9 @@ object AaLaunchExtras {
         put(EXTRA_HOME_BUTTON, false)
     }
 
-    /** "TCP 127.0.0.1:5277" or "USB", for Diagnostics. */
+    /** Only developer TCP connections use the launcher's host and port. */
     fun describe(settings: LauncherSettings): String = when (settings.aaTransport) {
         AaTransport.TCP -> "TCP ${settings.aaTcpHost}:${settings.aaTcpPort}"
-        AaTransport.USB -> "USB"
+        AaTransport.USB, AaTransport.WIRELESS -> settings.aaTransport.label
     }
 }

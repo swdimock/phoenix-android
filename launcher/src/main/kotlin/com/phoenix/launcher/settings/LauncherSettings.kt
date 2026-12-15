@@ -41,6 +41,7 @@ data class LauncherSettings(
 
 /** How the AA receiver reaches the phone. [id] is the persisted value and the receiver's launch extra. */
 enum class AaTransport(val id: String, val label: String) {
+    WIRELESS("wireless", "Wireless"),
     USB("usb", "USB"),
     TCP("tcp", "TCP"),
     ;

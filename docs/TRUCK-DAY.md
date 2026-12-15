@@ -1,4 +1,4 @@
-# Truck day — Phoenix 0.3.2 (build 9)
+# Truck day — Phoenix 0.3.3 (build 10)
 
 Park the 2011 F-150, set the parking brake and keep the head unit powered during installation.
 **Never run `scripts/install-all.sh` on the truck.** The emulator mock uses the real vendor
@@ -29,16 +29,15 @@ enabled; their background dependencies have not been ruled out.
   **Check for Receiver updates** separately. Confirm each installation. Check About
   for the installed versions, then recheck the receiver to verify it is up to date.
   The receiver button targets Open Headunit, not a custom AUTO package.
-  The button first appears in Launcher 0.3.2. The [v0.3.2 release](https://github.com/swdimock/phoenix-android/releases/tag/v0.3.2)
-  includes the unchanged `phoenix-receiver-v0.3.1.apk` for the new connection screens
-  (`com.andrerinas.headunitrevived`, build 123).
+  The button first appears in Launcher 0.3.2. For wireless Android Auto, install
+  `phoenix-receiver-v0.3.3.apk` (`com.andrerinas.headunitrevived`, build 124).
   The receiver source is in the
-  [Phoenix fork](https://github.com/swdimock/open-headunit/tree/phoenix-v0.3.1).
+  [Phoenix fork](https://github.com/swdimock/open-headunit/tree/phoenix-v0.3.3).
 - **ADB alternative:** Check `adb devices -l` and use
   `ANDROID_SERIAL=<truck-serial> bash scripts/truck-install.sh` only if the debug signatures
   match and OTA properties are configured in Gradle. This script installs both debug APKs,
   reapplies overlay access and also installs `build/receiver/aa-receiver-debug.apk` if
-  present. Check out `phoenix-v0.3.1` in `../open-headunit` and run
+  present. Check out `phoenix-v0.3.3` in `../open-headunit` and run
   `bash scripts/build-receiver.sh` from `phoenix-android` first.
   The install script does not change the default HOME.
 
@@ -48,14 +47,18 @@ If the receiver is unchanged, carry forward its APK with the original filename.
 
 ## Parked acceptance checks
 
-- [ ] Confirm Launcher and HVAC Bar show 0.3.2, retained preferences and working update checks.
+- [ ] Confirm Launcher and HVAC Bar show 0.3.3, retained preferences and working update checks.
       Check the receiver version in Android App info. Open AUTO with the phone unplugged
       and verify the graphite connection card above the climate strip. Open the receiver
       directly to check the connection chooser. Plug in the phone and verify projection and audio.
       Confirm AUTO / RADIO / PHONE / SETTINGS / DOOM fit on one row and DOOM is excluded
       from Start in. Verify Back, header HOME and HVAC HOME, and the live bottom 140 px
       climate strip on every panel. Check a known working climate control and restore it.
+- [ ] **Wireless Android Auto:** Unplug the phone, enable Bluetooth and Wi-Fi, choose
+      Settings → Android Auto transport → Wireless, then reopen AUTO. Verify the paired
+      phone connects with audio and no TCP retries. Confirm reconnection after ignition wake.
 - [ ] **Radio:** From AUX open Radio; verify FM, then reopen on a tuned band without cycling.
+      Check the bottom of the frequency digits with station text visible and hidden.
       Check FM1/FM2/AM, Sirius, AUX, power, volume ±, mute indication, RDS and Home
       readout. Test seek ±, tune ± (tap, hold and release), scan, preset recall 1–6 and
       hold-to-store on a spare preset. Restore the original station. Verify DIRECT and

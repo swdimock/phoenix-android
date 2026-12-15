@@ -8,8 +8,13 @@ to the Android Auto app on your phone over TCP, using Android Auto's developer *
 
 Both hops are adb port mappings: `adb reverse` on the emulator (done by `install-all.sh`) and `adb forward` on
 the phone (done per session, below). We deliberately do **not** use the emulator's NAT alias `10.0.2.2`: on
-Windows/WHPX the guest-side connect timed out on every attempt even though the PC accepted it. On the real
-head unit the transport is USB and none of this applies.
+Windows/WHPX the guest-side connect timed out on every attempt even though the PC accepted it.
+
+On the real head unit, choose **Settings > Android Auto transport > Wireless** for a paired
+phone, or **USB** for a cable. Neither requires the developer server. Reopen AUTO after changing
+the setting. If needed, choose WiFi in Open Headunit and check that wireless is enabled in its
+connection settings. Switching from TCP to Wireless cancels the retry loop with the updated
+receiver; the older Phoenix 0.3.1 receiver only shows its chooser and may need to be exited once.
 
 ## One-time setup
 

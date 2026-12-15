@@ -36,9 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.phoenix.fytipc.radio.FordSyncButton
 import com.phoenix.fytipc.radio.FordSyncButton.*
@@ -174,22 +176,31 @@ private fun Readout(state: RadioState, compact: Boolean) {
                     modifier = Modifier.background(palette.accent, PhoenixShapes.Chip).padding(12.dp, 5.dp),
                 )
             }
-            Text(
-                if (off) "Audio off" else state.display.ifBlank { state.source.ifBlank { "Waiting for radio" } },
-                modifier = Modifier.weight(1f, fill = false), fontFamily = DisplayFont,
-                fontSize = when {
+            BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                // Station info, the scale and the header are measured first. Fit a complete
+                // line in the remaining row even when Android scales the text up.
+                val preferred = when {
                     frequency == null -> 38.sp
                     compact -> 48.sp
                     else -> 68.sp
-                },
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+                }
+                val lineSpacing = 1.2f
+                val limit = with(LocalDensity.current) {
+                    ((maxHeight - 2.dp).coerceAtLeast(1.dp) / lineSpacing).toSp()
+                }
+                Text(
+                    if (off) "Audio off" else state.display.ifBlank { state.source.ifBlank { "Waiting for radio" } },
+                    fontFamily = DisplayFont, fontSize = if (preferred <= limit) preferred else limit,
+                    lineHeight = lineSpacing.em,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (frequency != null) {
                 Text(if (dash.band == "FM") "MHz" else "kHz", fontFamily = DisplayFont, fontSize = 23.sp, color = palette.silver)
             }
         }
         if (!off && state.info.isNotBlank()) {
-            Text(state.info, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 21.sp, color = palette.silver)
+            Text(state.info, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 21.sp, lineHeight = 25.sp, color = palette.silver)
         }
         if (frequency != null) TunerScale(frequency.toFloat(), fm = dash.band == "FM", compact = true)
     }

@@ -153,7 +153,13 @@ private fun AaTransportSection(settings: LauncherSettings, actions: SettingsActi
             val changed = host.trim() != settings.aaTcpHost || port != settings.aaTcpPort.toString()
             BigButton("Save", { actions.setAaTcpEndpoint(host, port.toIntOrNull() ?: 0) }, Modifier.fillMaxWidth(), enabled = changed)
         }
-        Hint("Use USB in the truck or TCP with the emulator. Changes apply the next time Android Auto opens.")
+        Hint(
+            when (settings.aaTransport) {
+                AaTransport.WIRELESS -> "Open AUTO to use the receiver’s wireless settings. Keep Bluetooth and Wi-Fi on."
+                AaTransport.USB -> "Connect your phone by cable, then open AUTO. For a paired phone without a cable, choose Wireless."
+                AaTransport.TCP -> "TCP is for the emulator or a developer head unit server. For normal wireless Android Auto, choose Wireless."
+            },
+        )
     }
 }
 

@@ -35,6 +35,18 @@ class AaLaunchTest {
     }
 
     @Test
+    fun wirelessAfterTcp_usesReceiverSettingsWithoutForwardingTheSavedEndpoint() {
+        val tcp = LauncherSettings(aaTransport = AaTransport.TCP, aaTcpHost = "10.0.2.2", aaTcpPort = 5300)
+        val wireless = tcp.copy(aaTransport = requireNotNull(AaTransport.parse("wireless")))
+        assertThat(AaLaunchExtras.describe(wireless)).isEqualTo("Wireless")
+        assertThat(AaLaunchExtras.from(wireless, AccentPreset.DEFAULT)).containsExactly(
+            "phoenix.transport", "wireless", "phoenix.inset_bottom", 140, "phoenix.dpi", 320,
+            "phoenix.home_button", false, "phoenix.accent_argb", 0xFFC3C8CE.toInt(),
+        )
+        assertThat(AaLaunchExtras.describe(wireless.copy(aaTransport = AaTransport.TCP))).isEqualTo("TCP 10.0.2.2:5300")
+    }
+
+    @Test
     fun describe() {
         assertThat(AaLaunchExtras.describe(LauncherSettings(aaTransport = AaTransport.TCP))).isEqualTo("TCP 127.0.0.1:5277")
         assertThat(AaLaunchExtras.describe(LauncherSettings(aaTransport = AaTransport.USB))).isEqualTo("USB")
