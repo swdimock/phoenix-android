@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         PackageAaHost(this, { app.settings.value }, { app.audioPath.state.value.audioReady }, { app.accentPreset.value })
     }
 
-    /** Recheck the installed HVAC version after returning from the updater. */
+    /** Recheck companion app versions after returning from the installer. */
     private val resumeTick = mutableIntStateOf(0)
     private var sourceJob: Job? = null
     private var bootJob: Job? = null
@@ -294,7 +294,12 @@ class MainActivity : ComponentActivity() {
         val settings by app.settings.collectAsState()
         val tick = resumeTick.intValue
         val hvacBarVersion = remember(tick) { app.installedHvacBarVersion() }
-        SettingsScreen(settings, settingsActions, app.updater, app.hvacBarUpdater, hvacBarVersion) {
+        val receiverVersion = remember(tick) { app.installedReceiverVersion() }
+        SettingsScreen(
+            settings, settingsActions, app.updater,
+            hvacBarUpdater = app.hvacBarUpdater, hvacBarVersion = hvacBarVersion,
+            receiverUpdater = app.receiverUpdater, receiverVersion = receiverVersion,
+        ) {
             val ui = DiagnosticsUi(
                 connection = app.toolkit.connectionState.collectAsState().value,
                 audioPath = app.audioPath.state.collectAsState().value,

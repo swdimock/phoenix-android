@@ -15,6 +15,7 @@ interface SelfUpdater {
 enum class UpdateAsset(val filePrefix: String) {
     LAUNCHER("launcher"),
     HVAC_BAR("hvac-bar"),
+    RECEIVER("receiver"),
 }
 
 /** Result of [SelfUpdater.check]. */
@@ -25,19 +26,39 @@ sealed interface UpdateCheck {
     data class Error(val message: String) : UpdateCheck
 }
 
-/**
- * Picks the APK asset name for [target] from a GitHub Release's asset names.
- * - [UpdateAsset.LAUNCHER]: prefers an `.apk` containing `"launcher"`, falling back to the first `.apk`
- *   not containing `"hvac"`.
- * - [UpdateAsset.HVAC_BAR]: requires an `.apk` containing `"hvac"`.
- */
+private val receiverApk = Regex("""phoenix-receiver-(v\d+\.\d+\.\d+)\.apk""", RegexOption.IGNORE_CASE)
+
+/** Open Headunit's upstream version (e.g. 4.0.0-beta2) predates the -phoenix.0.3.1 suffix. */
+internal fun receiverPhoenixVersion(versionName: String?): String =
+    versionName?.substringAfter("-phoenix.", "0.0.0") ?: "0.0.0"
+
+/** Keep legacy unnamed launcher APKs eligible, but never substitute a companion app. */
 fun selectApkAsset(assetNames: List<String>, target: UpdateAsset): String? {
     val apks = assetNames.filter { it.endsWith(".apk", ignoreCase = true) }
     return when (target) {
         UpdateAsset.LAUNCHER -> apks.firstOrNull { it.contains("launcher", ignoreCase = true) }
-            ?: apks.firstOrNull { !it.contains("hvac", ignoreCase = true) }
+            ?: apks.firstOrNull { !it.contains("hvac", ignoreCase = true) && !it.contains("receiver", ignoreCase = true) }
         UpdateAsset.HVAC_BAR -> apks.firstOrNull { it.contains("hvac", ignoreCase = true) }
+        UpdateAsset.RECEIVER -> apks.firstOrNull(receiverApk::matches)
     }
+}
+
+internal fun checkRelease(
+    target: UpdateAsset,
+    currentVersion: String,
+    releaseTag: String,
+    assetUrls: Map<String, String>,
+): UpdateCheck {
+    val name = selectApkAsset(assetUrls.keys.toList(), target)
+    // A newer launcher release may carry the same receiver APK under its original filename.
+    val tag = if (target == UpdateAsset.RECEIVER) {
+        name?.let(receiverApk::matchEntire)?.groupValues?.get(1)
+            ?: return UpdateCheck.Error("release $releaseTag has no versioned receiver APK")
+    } else releaseTag
+    if (!isNewerVersion(tag, currentVersion)) return UpdateCheck.UpToDate(tag)
+    val url = assetUrls[name]?.takeIf { it.isNotBlank() }
+        ?: return UpdateCheck.Error("release $releaseTag has no ${target.filePrefix} APK download")
+    return UpdateCheck.Available(tag, url)
 }
 
 /**

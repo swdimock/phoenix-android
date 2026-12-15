@@ -57,6 +57,8 @@ fun SettingsScreen(
     updater: SelfUpdater,
     hvacBarUpdater: SelfUpdater,
     hvacBarVersion: String?,
+    receiverUpdater: SelfUpdater,
+    receiverVersion: String?,
     diagnostics: @Composable () -> Unit,
 ) {
     LazyColumn(
@@ -95,12 +97,17 @@ fun SettingsScreen(
                 BigButton("Open Android Settings", actions::openAndroidSettings, Modifier.fillMaxWidth())
                 UpdateButton("Check for Launcher updates", updater)
                 UpdateButton("Check for HVAC Bar updates", hvacBarUpdater)
+                UpdateButton("Check for Receiver updates", receiverUpdater)
+                if (settings.aaReceiverPackage != LauncherSettings.DEFAULT_AA_RECEIVER_PACKAGE) {
+                    Hint("Receiver updates install Open Headunit and won’t change your custom receiver.")
+                }
             }
         }
         item {
             Section("About") {
                 Hint("Phoenix Launcher ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
                 Hint("Phoenix HVAC Bar ${hvacBarVersion ?: "not installed"}")
+                Hint("Receiver (Open Headunit) ${receiverVersion ?: "not installed"}")
                 Hint("${BuildConfig.APPLICATION_ID} - profile: ${settings.vehicleProfile.displayName}")
             }
         }

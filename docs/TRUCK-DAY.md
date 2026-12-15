@@ -1,4 +1,4 @@
-# Truck day — Phoenix 0.3.1 (build 8)
+# Truck day — Phoenix 0.3.2 (build 9)
 
 Park the 2011 F-150, set the parking brake and keep the head unit powered during installation.
 **Never run `scripts/install-all.sh` on the truck.** The emulator mock uses the real vendor
@@ -24,12 +24,15 @@ enabled; their background dependencies have not been ruled out.
 
 ## Install using one route
 
-- **OTA plus receiver:** Use the [v0.3.1 release](https://github.com/swdimock/phoenix-android/releases/tag/v0.3.1).
-  In Phoenix Settings, use **Check for Launcher updates**, confirm Android's installer,
-  reopen Settings, then **Check for HVAC Bar updates** and confirm again. **Install
-  `phoenix-receiver-v0.3.1.apk` separately** from the release to update Open Headunit
-  (`com.andrerinas.headunitrevived`, build 123). The connection screens are in this APK;
-  neither OTA check installs it. The receiver source is in the
+- **OTA:** In Phoenix Settings → System, use **Check for Launcher updates**, confirm
+  Android's installer, then reopen Settings. Run **Check for HVAC Bar updates** and
+  **Check for Receiver updates** separately. Confirm each installation. Check About
+  for the installed versions, then recheck the receiver to verify it is up to date.
+  The receiver button targets Open Headunit, not a custom AUTO package.
+  The button first appears in Launcher 0.3.2. The [v0.3.2 release](https://github.com/swdimock/phoenix-android/releases/tag/v0.3.2)
+  includes the unchanged `phoenix-receiver-v0.3.1.apk` for the new connection screens
+  (`com.andrerinas.headunitrevived`, build 123).
+  The receiver source is in the
   [Phoenix fork](https://github.com/swdimock/open-headunit/tree/phoenix-v0.3.1).
 - **ADB alternative:** Check `adb devices -l` and use
   `ANDROID_SERIAL=<truck-serial> bash scripts/truck-install.sh` only if the debug signatures
@@ -39,9 +42,13 @@ enabled; their background dependencies have not been ruled out.
   `bash scripts/build-receiver.sh` from `phoenix-android` first.
   The install script does not change the default HOME.
 
+**For release maintainers:** Include `phoenix-receiver-vX.Y.Z.apk` in the latest
+GitHub release. `X.Y.Z` must match the receiver's `-phoenix.X.Y.Z` version suffix.
+If the receiver is unchanged, carry forward its APK with the original filename.
+
 ## Parked acceptance checks
 
-- [ ] Confirm Launcher and HVAC Bar show 0.3.1, retained preferences and working update checks.
+- [ ] Confirm Launcher and HVAC Bar show 0.3.2, retained preferences and working update checks.
       Check the receiver version in Android App info. Open AUTO with the phone unplugged
       and verify the graphite connection card above the climate strip. Open the receiver
       directly to check the connection chooser. Plug in the phone and verify projection and audio.

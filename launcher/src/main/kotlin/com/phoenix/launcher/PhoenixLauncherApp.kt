@@ -34,6 +34,7 @@ import com.phoenix.launcher.ui.theme.ThemeRepository
 import com.phoenix.launcher.update.GithubReleasesUpdater
 import com.phoenix.launcher.update.SelfUpdater
 import com.phoenix.launcher.update.UpdateAsset
+import com.phoenix.launcher.update.receiverPhoenixVersion
 import com.phoenix.launcher.vehicle.CaptureRecorder
 import com.phoenix.launcher.vehicle.DashboardState
 import com.phoenix.launcher.vehicle.UnavailableToolkit
@@ -112,9 +113,24 @@ class PhoenixLauncherApp : Application() {
         )
     }
 
-    fun installedHvacBarVersion(): String? = runCatching {
+    val receiverUpdater: SelfUpdater by lazy {
+        GithubReleasesUpdater(
+            this,
+            BuildConfig.UPDATE_OWNER,
+            BuildConfig.UPDATE_REPO,
+            currentVersionProvider = { receiverPhoenixVersion(installedReceiverVersion()) },
+            target = UpdateAsset.RECEIVER,
+        )
+    }
+
+    fun installedHvacBarVersion(): String? = installedVersion(HvacBarStarter.PACKAGE)
+
+    // The distributed APK is always Open Headunit, even if AUTO opens a custom package.
+    fun installedReceiverVersion(): String? = installedVersion(LauncherSettings.DEFAULT_AA_RECEIVER_PACKAGE)
+
+    private fun installedVersion(packageName: String): String? = runCatching {
         @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(HvacBarStarter.PACKAGE, 0).versionName
+        packageManager.getPackageInfo(packageName, 0).versionName
     }.getOrNull()
 
     override fun onCreate() {

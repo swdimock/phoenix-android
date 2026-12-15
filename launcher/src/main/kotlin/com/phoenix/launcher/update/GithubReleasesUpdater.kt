@@ -12,7 +12,7 @@ import java.net.URL
 
 /**
  * [SelfUpdater] against `https://api.github.com/repos/<owner>/<repo>/releases/latest`. Selects the
- * release `.apk` matching [target] when the release tag is newer than [currentVersionProvider],
+ * release `.apk` matching [target] when its version is newer than [currentVersionProvider],
  * downloads it to the cache, and opens the Android package installer.
  */
 class GithubReleasesUpdater(
@@ -42,15 +42,14 @@ class GithubReleasesUpdater(
         return withContext(Dispatchers.IO) {
             try {
                 val json = JSONObject(httpGet(latestUrl))
-                val tag = json.getString("tag_name")
-                val currentVersion = currentVersionProvider()
-                if (!isNewerVersion(tag, currentVersion)) return@withContext UpdateCheck.UpToDate(tag)
                 val assets = json.optJSONArray("assets")
-                val assetObjects = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }
-                val chosenName = selectApkAsset(assetObjects.map { it.optString("name") }, target)
-                    ?: return@withContext UpdateCheck.Error("release $tag has no ${target.filePrefix} .apk asset")
-                val apk = assetObjects.first { it.optString("name") == chosenName }
-                UpdateCheck.Available(tag, apk.getString("browser_download_url"))
+                val assetUrls = buildMap {
+                    if (assets != null) for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        put(asset.optString("name"), asset.optString("browser_download_url"))
+                    }
+                }
+                checkRelease(target, currentVersionProvider(), json.getString("tag_name"), assetUrls)
             } catch (t: Throwable) {
                 UpdateCheck.Error(t.message ?: t.toString())
             }
