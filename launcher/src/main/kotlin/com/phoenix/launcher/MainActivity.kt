@@ -43,8 +43,6 @@ import com.phoenix.launcher.ui.SettingsActions
 import com.phoenix.launcher.ui.SettingsScreen
 import com.phoenix.launcher.ui.SplashOverlay
 import com.phoenix.launcher.ui.theme.LauncherTheme
-import com.phoenix.launcher.ui.theme.ThemeRepository
-import com.phoenix.uitheme.AccentPreset
 import com.phoenix.uitheme.LauncherHomeBroadcast
 import com.phoenix.uitheme.PanelLaunch
 import kotlinx.coroutines.flow.combine
@@ -61,9 +59,8 @@ class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels { LauncherViewModel.factory(launcherApp.settingsRepository) }
 
     private val aaHost: AaHost by lazy {
-        PackageAaHost(this, { app.settings.value }, { app.audioPath.state.value.audioReady })
+        PackageAaHost(this, { app.settings.value }, { app.audioPath.state.value.audioReady }, { app.accentPreset.value })
     }
-    private val themeRepository by lazy { ThemeRepository(this) }
 
     /** Recheck the installed HVAC version after returning from the updater. */
     private val resumeTick = mutableIntStateOf(0)
@@ -102,11 +99,11 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
-        lifecycleScope.launch { themeRepository.preset.collect(themeRepository::broadcast) }
+        lifecycleScope.launch { app.themeRepository.preset.collect(app.themeRepository::broadcast) }
 
         val coldStart = savedInstanceState == null && shortcut == null
         setContent {
-            val preset by themeRepository.preset.collectAsState(initial = AccentPreset.DEFAULT)
+            val preset by app.accentPreset.collectAsState()
             LauncherTheme(preset) {
                 val mode by viewModel.mode.collectAsState()
                 val panel by viewModel.panel.collectAsState()

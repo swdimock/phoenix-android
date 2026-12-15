@@ -17,16 +17,17 @@ class VersionCompareTest {
     @Test
     fun selectsMatchingApkAssetForLauncherAndHvacBar() {
         val assets = listOf(
-            "phoenix-launcher-v0.2.3.apk",
-            "phoenix-overlay-hvac-v0.2.3.apk",
+            "phoenix-receiver-v0.3.1.apk",
+            "phoenix-launcher-v0.3.1.apk",
+            "phoenix-overlay-hvac-v0.3.1.apk",
             "checksums.txt",
         )
-        assertThat(selectApkAsset(assets, UpdateAsset.LAUNCHER)).isEqualTo("phoenix-launcher-v0.2.3.apk")
-        assertThat(selectApkAsset(assets, UpdateAsset.HVAC_BAR)).isEqualTo("phoenix-overlay-hvac-v0.2.3.apk")
+        assertThat(selectApkAsset(assets, UpdateAsset.LAUNCHER)).isEqualTo("phoenix-launcher-v0.3.1.apk")
+        assertThat(selectApkAsset(assets, UpdateAsset.HVAC_BAR)).isEqualTo("phoenix-overlay-hvac-v0.3.1.apk")
 
         // Alphabetical order still puts launcher first so older v0.2.2 launchers pick the launcher APK.
         assertThat(assets.filter { it.endsWith(".apk") }.sorted().first())
-            .isEqualTo("phoenix-launcher-v0.2.3.apk")
+            .isEqualTo("phoenix-launcher-v0.3.1.apk")
     }
 
     @Test

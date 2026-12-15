@@ -2,9 +2,11 @@ package com.phoenix.launcher.host
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
 import com.phoenix.launcher.audio.AudioPathBroadcasts
 import com.phoenix.launcher.settings.AaTransport
 import com.phoenix.launcher.settings.LauncherSettings
+import com.phoenix.uitheme.AccentPreset
 import com.phoenix.uitheme.HVAC_BAR_HEIGHT_PX
 
 /** Open Headunit's RemoteControlReceiver forwards these to the connected phone. */
@@ -39,6 +41,7 @@ class PackageAaHost(
     private val context: Context,
     private val settings: () -> LauncherSettings,
     private val audioReady: () -> Boolean,
+    private val accentPreset: () -> AccentPreset,
 ) : AaHost {
 
     private val app = VendorApp(context, { settings().aaReceiverPackage })
@@ -50,7 +53,7 @@ class PackageAaHost(
     override fun launch(): Boolean {
         if (!isInstalled()) return false
         AudioPathBroadcasts.send(context, audioReady(), receiverPackage)
-        val extras = AaLaunchExtras.from(settings())
+        val extras = AaLaunchExtras.from(settings(), accentPreset())
         return app.launch { intent ->
             extras.forEach { (key, value) ->
                 when (value) {
@@ -69,6 +72,7 @@ object AaLaunchExtras {
     const val EXTRA_HOST = "phoenix.host"
     const val EXTRA_PORT = "phoenix.port"
     const val EXTRA_INSET_BOTTOM = "phoenix.inset_bottom"
+    const val EXTRA_ACCENT = "phoenix.accent_argb"
 
     /** Android Auto display density. Higher values draw larger icons and text. */
     const val EXTRA_DPI = "phoenix.dpi"
@@ -82,8 +86,9 @@ object AaLaunchExtras {
      */
     const val AA_DPI = 320
 
-    fun from(settings: LauncherSettings): Map<String, Any> = buildMap {
+    fun from(settings: LauncherSettings, preset: AccentPreset): Map<String, Any> = buildMap {
         put(EXTRA_TRANSPORT, settings.aaTransport.id)
+        put(EXTRA_ACCENT, preset.accent.toArgb())
         if (settings.aaTransport == AaTransport.TCP) {
             put(EXTRA_HOST, settings.aaTcpHost)
             put(EXTRA_PORT, settings.aaTcpPort)

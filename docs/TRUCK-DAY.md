@@ -1,4 +1,4 @@
-# Truck day — Phoenix 0.3.0 (build 7)
+# Truck day — Phoenix 0.3.1 (build 8)
 
 Park the 2011 F-150, set the parking brake and keep the head unit powered during installation.
 **Never run `scripts/install-all.sh` on the truck.** The emulator mock uses the real vendor
@@ -7,7 +7,7 @@ enabled; their background dependencies have not been ruled out.
 
 ## Before updating
 
-- [ ] Record installed Launcher and HVAC Bar versions, current HOME, overlay and usage access,
+- [ ] Record installed Launcher, HVAC Bar and Android Auto receiver versions, current HOME, overlay and usage access,
       startup preference, saved presets and pairing status. Confirm access to the stock UI
       and keep the last working builds and signing keys available.
 - [ ] Confirm **HVAC Bar** has Usage Access in Android's special app access settings.
@@ -24,21 +24,27 @@ enabled; their background dependencies have not been ruled out.
 
 ## Install using one route
 
-- **OTA:** Publish both signed APKs (`launcher-0.3.0.apk`, `hvac-bar-0.3.0.apk`) on the
-  configured repository's latest non-prerelease GitHub Release, tag `v0.3.0` for an upgrade
-  from `0.2.4`. The updater needs unauthenticated access to the release and downloads.
+- **OTA plus receiver:** Use the [v0.3.1 release](https://github.com/swdimock/phoenix-android/releases/tag/v0.3.1).
   In Phoenix Settings, use **Check for Launcher updates**, confirm Android's installer,
-  reopen Settings, then **Check for HVAC Bar updates** and confirm again. No separate
-  Radio, Phone, game or receiver install is needed. Test steering and focus only after both.
+  reopen Settings, then **Check for HVAC Bar updates** and confirm again. **Install
+  `phoenix-receiver-v0.3.1.apk` separately** from the release to update Open Headunit
+  (`com.andrerinas.headunitrevived`, build 123). The connection screens are in this APK;
+  neither OTA check installs it. The receiver source is in the
+  [Phoenix fork](https://github.com/swdimock/open-headunit/tree/phoenix-v0.3.1).
 - **ADB alternative:** Check `adb devices -l` and use
   `ANDROID_SERIAL=<truck-serial> bash scripts/truck-install.sh` only if the debug signatures
   match and OTA properties are configured in Gradle. This script installs both debug APKs,
   reapplies overlay access and also installs `build/receiver/aa-receiver-debug.apk` if
-  present. Check for that file first. It does not change the default HOME.
+  present. Check out `phoenix-v0.3.1` in `../open-headunit` and run
+  `bash scripts/build-receiver.sh` from `phoenix-android` first.
+  The install script does not change the default HOME.
 
 ## Parked acceptance checks
 
-- [ ] Confirm **both** versions in Settings, retained preferences and working update checks.
+- [ ] Confirm Launcher and HVAC Bar show 0.3.1, retained preferences and working update checks.
+      Check the receiver version in Android App info. Open AUTO with the phone unplugged
+      and verify the graphite connection card above the climate strip. Open the receiver
+      directly to check the connection chooser. Plug in the phone and verify projection and audio.
       Confirm AUTO / RADIO / PHONE / SETTINGS / DOOM fit on one row and DOOM is excluded
       from Start in. Verify Back, header HOME and HVAC HOME, and the live bottom 140 px
       climate strip on every panel. Check a known working climate control and restore it.

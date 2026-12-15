@@ -3,15 +3,20 @@ package com.phoenix.launcher.host
 import com.google.common.truth.Truth.assertThat
 import com.phoenix.launcher.settings.AaTransport
 import com.phoenix.launcher.settings.LauncherSettings
+import com.phoenix.uitheme.AccentPreset
 import org.junit.Test
 
 class AaLaunchTest {
 
     @Test
     fun tcpExtras_carryHostPortAndBarInset() {
-        val extras = AaLaunchExtras.from(LauncherSettings(aaTransport = AaTransport.TCP, aaTcpHost = "127.0.0.1", aaTcpPort = 5277))
+        val extras = AaLaunchExtras.from(
+            LauncherSettings(aaTransport = AaTransport.TCP, aaTcpHost = "127.0.0.1", aaTcpPort = 5277),
+            AccentPreset.MOLTEN_ORANGE,
+        )
         assertThat(extras).containsExactly(
             "phoenix.transport", "tcp",
+            "phoenix.accent_argb", 0xFFF8701E.toInt(),
             "phoenix.host", "127.0.0.1",
             "phoenix.port", 5277,
             "phoenix.inset_bottom", 140,
@@ -22,8 +27,11 @@ class AaLaunchTest {
 
     @Test
     fun usbExtras_omitHostAndPort() {
-        val extras = AaLaunchExtras.from(LauncherSettings(aaTransport = AaTransport.USB))
-        assertThat(extras).containsExactly("phoenix.transport", "usb", "phoenix.inset_bottom", 140, "phoenix.dpi", 320, "phoenix.home_button", false)
+        val extras = AaLaunchExtras.from(LauncherSettings(aaTransport = AaTransport.USB), AccentPreset.DEFAULT)
+        assertThat(extras).containsExactly(
+            "phoenix.transport", "usb", "phoenix.inset_bottom", 140, "phoenix.dpi", 320,
+            "phoenix.home_button", false, "phoenix.accent_argb", 0xFFC3C8CE.toInt(),
+        )
     }
 
     @Test

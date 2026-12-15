@@ -29,6 +29,7 @@ import com.phoenix.launcher.radio.RadioRepository
 import com.phoenix.launcher.settings.DataStoreSettingsRepository
 import com.phoenix.launcher.settings.LauncherSettings
 import com.phoenix.launcher.settings.SettingsRepository
+import com.phoenix.launcher.ui.theme.ThemeRepository
 import com.phoenix.launcher.update.GithubReleasesUpdater
 import com.phoenix.launcher.update.SelfUpdater
 import com.phoenix.launcher.update.UpdateAsset
@@ -39,6 +40,7 @@ import com.phoenix.launcher.vehicle.VehicleDiagnostics
 import com.phoenix.launcher.vehicle.retryForever
 import com.phoenix.launcher.vehicle.trySend
 import com.phoenix.launcher.vehicle.updatesOf
+import com.phoenix.uitheme.AccentPreset
 import com.phoenix.uitheme.PanelLaunch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +73,11 @@ class PhoenixLauncherApp : Application() {
 
     /** One automatic AA receiver launch per process; see [AaAutoLaunchGate]. */
     val aaAutoLaunch = AaAutoLaunchGate()
+
+    // Wake launches can happen without a dashboard activity.
+    val themeRepository by lazy { ThemeRepository(this) }
+    lateinit var accentPreset: StateFlow<AccentPreset>
+        private set
 
     /** Ensures `com.phoenix.hvacbar` is revived on boot and after every sleep/wake without looping. */
     val hvacBarEnsure = HvacBarEnsureGate()
@@ -113,6 +120,7 @@ class PhoenixLauncherApp : Application() {
             UnavailableToolkit
         }
         settingsRepository = DataStoreSettingsRepository.create(this)
+        accentPreset = themeRepository.preset.stateIn(appScope, SharingStarted.Eagerly, AccentPreset.DEFAULT)
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, LauncherSettings.platformDefaults())
         recorder = CaptureRecorder(appScope, toolkit, { getExternalFilesDir("captures") }, { settings.value.vehicleProfile }, ::logW)
         diagnostics = VehicleDiagnostics(appScope, toolkit, ::logW)
@@ -306,7 +314,7 @@ class PhoenixLauncherApp : Application() {
 
     /** Opens Android Auto after the phone has had time to return to the USB bus. */
     private fun launchReceiverAfterWake() {
-        val host = PackageAaHost(this, { settings.value }, { audioPath.state.value.audioReady })
+        val host = PackageAaHost(this, { settings.value }, { audioPath.state.value.audioReady }, { accentPreset.value })
         if (!host.isInstalled() || tunerRequested || phone.state.value.inCall) return
         val started = host.launch()
         Log.i(TAG, "wake Android Auto launch started=$started")
