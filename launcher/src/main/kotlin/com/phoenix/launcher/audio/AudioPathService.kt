@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
@@ -14,24 +15,37 @@ import com.phoenix.launcher.launcherApp
 import kotlinx.coroutines.launch
 
 /**
- * Foreground service that keeps the launcher process alive while the audio-path state machine runs and
- * mirrors its state in a low-priority notification. The machine itself is owned by the application so the
- * UI and system receivers share it; every start of this service kicks it.
+ * Keeps the launcher alive and mirrors the application-owned audio path. Only a system-initiated sticky
+ * restart needs to start audio here. An ordinary request may arrive after ignition off and must not
+ * undo the reset or bypass the next wake delay.
  */
 class AudioPathService : LifecycleService() {
 
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
+    private var promoted = false
 
     override fun onCreate() {
         super.onCreate()
+        val createdAt = SystemClock.elapsedRealtime()
+        val machine = launcherApp.audioPath
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.audio_channel_name), NotificationManager.IMPORTANCE_LOW)
                 .apply { description = getString(R.string.audio_channel_description) },
         )
-        // Promote to foreground before touching anything else: Android 12 gives us ~10 s from
-        // startForegroundService(), and a slow cold boot (seen on a stalled emulator) can eat most of it.
-        startForeground(NOTIFICATION_ID, notification(AudioPathState.WAITING))
-        val machine = launcherApp.audioPath
+        try {
+            startForeground(NOTIFICATION_ID, notification(machine.state.value))
+        } catch (e: IllegalStateException) {
+            // The activity can lose foreground eligibility between the request and this callback.
+            Log.w(TAG, "Audio service promotion denied; audio continues in the app", e)
+            stopSelf()
+            return
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Audio service promotion not permitted; audio continues in the app", e)
+            stopSelf()
+            return
+        }
+        promoted = true
+        Log.i(TAG, "Foreground in ${SystemClock.elapsedRealtime() - createdAt} ms; audio=${machine.state.value}")
         lifecycleScope.launch {
             machine.state.collect { notifications.notify(NOTIFICATION_ID, notification(it)) }
         }
@@ -39,7 +53,13 @@ class AudioPathService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        launcherApp.audioPath.start()
+        if (!promoted) return START_NOT_STICKY
+        if (intent == null) {
+            launcherApp.audioPath.start()
+        } else {
+            val now = SystemClock.elapsedRealtime()
+            Log.i(TAG, "Service request handled in ${now - intent.getLongExtra(EXTRA_REQUEST_TIME, now)} ms")
+        }
         return START_STICKY
     }
 
@@ -57,14 +77,23 @@ class AudioPathService : LifecycleService() {
         private const val TAG = "AudioPathService"
         private const val CHANNEL_ID = "audio_path"
         private const val NOTIFICATION_ID = 1
+        private const val EXTRA_REQUEST_TIME = "requested_at"
 
-        /** Starts (or re-kicks) the service. Returns false if Android refuses, e.g. from the background. */
-        fun start(context: Context): Boolean = try {
-            context.startForegroundService(Intent(context, AudioPathService::class.java))
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "cannot start foreground service: $e")
-            false
+        /**
+         * The launcher and service share a main thread. A regular start avoids arming the foreground
+         * promotion deadline while Compose is still drawing. A background wake may be refused; the
+         * activity retries when visible. Never fall back to startForegroundService here.
+         */
+        fun ensureRunning(context: Context) {
+            val intent = Intent(context, AudioPathService::class.java)
+                .putExtra(EXTRA_REQUEST_TIME, SystemClock.elapsedRealtime())
+            try {
+                context.startService(intent)
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "Audio service deferred until launcher is visible", e)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Audio service start not permitted", e)
+            }
         }
     }
 }

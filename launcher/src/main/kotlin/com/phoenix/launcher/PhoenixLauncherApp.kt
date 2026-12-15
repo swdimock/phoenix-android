@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -84,8 +85,7 @@ class PhoenixLauncherApp : Application() {
 
     lateinit var toolkit: FytToolkit
         private set
-    lateinit var radio: RadioRepository
-        private set
+    val radio by lazy { RadioRepository(appScope, toolkit, settings, dashboard, ::send) }
     lateinit var phone: PhoneRepository
         private set
     private var tunerRequested = false
@@ -95,14 +95,22 @@ class PhoenixLauncherApp : Application() {
         private set
     lateinit var audioPath: AudioPathStateMachine
         private set
-    lateinit var diagnostics: VehicleDiagnostics
-        private set
-    lateinit var recorder: CaptureRecorder
-        private set
-    lateinit var updater: SelfUpdater
-        private set
-    lateinit var hvacBarUpdater: SelfUpdater
-        private set
+    val diagnostics by lazy { VehicleDiagnostics(appScope, toolkit, ::logW) }
+    val recorder by lazy {
+        CaptureRecorder(appScope, toolkit, { getExternalFilesDir("captures") }, { settings.value.vehicleProfile }, ::logW)
+    }
+    val updater: SelfUpdater by lazy {
+        GithubReleasesUpdater(this, BuildConfig.UPDATE_OWNER, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME, UpdateAsset.LAUNCHER)
+    }
+    val hvacBarUpdater: SelfUpdater by lazy {
+        GithubReleasesUpdater(
+            this,
+            BuildConfig.UPDATE_OWNER,
+            BuildConfig.UPDATE_REPO,
+            currentVersionProvider = { installedHvacBarVersion() ?: "0.0.0" },
+            target = UpdateAsset.HVAC_BAR,
+        )
+    }
 
     fun installedHvacBarVersion(): String? = runCatching {
         @Suppress("DEPRECATION")
@@ -122,18 +130,7 @@ class PhoenixLauncherApp : Application() {
         settingsRepository = DataStoreSettingsRepository.create(this)
         accentPreset = themeRepository.preset.stateIn(appScope, SharingStarted.Eagerly, AccentPreset.DEFAULT)
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, LauncherSettings.platformDefaults())
-        recorder = CaptureRecorder(appScope, toolkit, { getExternalFilesDir("captures") }, { settings.value.vehicleProfile }, ::logW)
-        diagnostics = VehicleDiagnostics(appScope, toolkit, ::logW)
-        radio = RadioRepository(appScope, toolkit, settings, dashboard, ::send)
         phone = PhoneRepository(appScope, toolkit)
-        updater = GithubReleasesUpdater(this, BuildConfig.UPDATE_OWNER, BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME, UpdateAsset.LAUNCHER)
-        hvacBarUpdater = GithubReleasesUpdater(
-            this,
-            BuildConfig.UPDATE_OWNER,
-            BuildConfig.UPDATE_REPO,
-            currentVersionProvider = { installedHvacBarVersion() ?: "0.0.0" },
-            target = UpdateAsset.HVAC_BAR,
-        )
         audioPath = AudioPathStateMachine(
             scope = appScope,
             config = {
@@ -143,7 +140,7 @@ class PhoenixLauncherApp : Application() {
             readinessUpdates = { toolkit.updatesOf(Modules.CANBUS, *it.audioReadinessCodes.toIntArray()) },
             sendCommand = { send(it, "audio source select") },
             onTransition = { AudioPathBroadcasts.send(this, it.audioReady, settings.value.aaReceiverPackage) },
-            log = { Log.i(TAG, it) },
+            log = ::logTiming,
             shouldSelectSource = { !tunerRequested && !phone.state.value.inCall && needsAuxPress(sourceName, displayText) },
         )
         registerSystemEvents()
@@ -151,6 +148,11 @@ class PhoenixLauncherApp : Application() {
         observeDashboard()
         observeCalls()
         HvacBarStarter.requestShow(this, "app start")
+        logTiming("application ready")
+    }
+
+    internal fun logTiming(message: String) {
+        Log.i(TAG, "$message (process +${SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()} ms)")
     }
 
     private fun observeCalls() {
@@ -273,8 +275,8 @@ class PhoenixLauncherApp : Application() {
             action == Intent.ACTION_SCREEN_ON -> {
                 hvacBarEnsure.arm()
                 HvacBarStarter.requestShow(this, "screen on")
-                AudioPathService.start(this)
                 audioPath.start()
+                AudioPathService.ensureRunning(this)
             }
             AudioPathBroadcasts.isAccOn(action) -> {
                 allowAux()
@@ -303,8 +305,8 @@ class PhoenixLauncherApp : Application() {
         wakeJob = appScope.launch {
             delay(WAKE_SELECT_DELAY_MS)
             HvacBarStarter.requestShow(this@PhoenixLauncherApp, "acc wake")
-            AudioPathService.start(this@PhoenixLauncherApp)
             audioPath.restart()
+            AudioPathService.ensureRunning(this@PhoenixLauncherApp)
         }
         wakeLaunchJob = appScope.launch {
             delay(WAKE_AA_LAUNCH_DELAY_MS)

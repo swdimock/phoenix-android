@@ -21,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.core.view.doOnPreDraw
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.phoenix.launcher.audio.AudioPathService
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
     private var sourceJob: Job? = null
     private var bootJob: Job? = null
     private var restoreProjection = false
+    private var firstFrameDrawn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The header is always graphite, even when Android is using its light theme.
@@ -74,7 +77,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideStockClimateStrip()
-        AudioPathService.start(this)
+        app.logTiming("launcher created")
 
         val shortcut = requestedPanel(intent)
         if (savedInstanceState == null && shortcut != null) {
@@ -90,6 +93,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Set up the requested mode first so a radio shortcut can suppress AUX selection.
+        app.audioPath.start()
         lifecycleScope.launch {
             combine(viewModel.mode.filterNotNull(), app.audioPath.state) { mode, audio -> mode to audio }
                 .collect { (mode, audio) ->
@@ -119,6 +124,16 @@ class MainActivity : ComponentActivity() {
                     )
                     SplashOverlay(show = coldStart)
                 }
+            }
+        }
+        window.decorView.doOnPreDraw { view ->
+            view.post {
+                if (isDestroyed || isFinishing) return@post
+                firstFrameDrawn = true
+                app.logTiming("launcher first frame")
+                // Begin collecting recent updates before the user opens Settings.
+                app.diagnostics
+                if (lifecycle.currentState == Lifecycle.State.RESUMED) ensureHvacBar()
             }
         }
     }
@@ -157,11 +172,20 @@ class MainActivity : ComponentActivity() {
         viewModel.showPanel(null)
     }
 
+    override fun onStart() {
+        super.onStart()
+        AudioPathService.ensureRunning(this)
+    }
+
     override fun onResume() {
         super.onResume()
         hideStockClimateStrip()
         resumeTick.intValue++
         publishLauncherHome(true)
+        if (firstFrameDrawn) ensureHvacBar()
+    }
+
+    private fun ensureHvacBar() {
         if (app.hvacBarEnsure.consume(SystemClock.uptimeMillis())) {
             HvacBarStarter.ensureFromActivity(this, "launcher resume")
         }

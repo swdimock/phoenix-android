@@ -84,7 +84,13 @@ Phoenix retains the OEM ACM (radio brain) and factory amp; head-unit audio enter
 the CAN box must (a) wake/select that source and (b) assert amp-on. Today AA produces audio before that
 happens, so nothing is heard until the user taps "Radio" in the stock UI (which sends a source command).
 
-Launcher owns an **audio-path readiness state machine** (foreground service):
+The launcher application owns the **audio-path readiness state machine**. The activity and wake
+handlers start audio directly, even if Android denies a background service start. The visible
+activity requests `AudioPathService` with `startService`; it promotes itself in `onCreate` to keep
+the process alive and show status. This avoids a foreground-start deadline during dashboard
+rendering. Only a sticky system restart initiates audio from the service, so a delayed service
+request cannot undo an ignition-off reset. Logcat tags `PhoenixLauncher` and `AudioPathService`
+report process-relative startup milestones and service request latency.
 
 ```mermaid
 stateDiagram-v2
